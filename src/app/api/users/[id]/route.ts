@@ -9,6 +9,7 @@ import { isKnownDepartment, isKnownOffice } from "@/lib/org/lists";
 import { permRoleResolver } from "@/lib/auth/perm-role";
 import { USER_COLUMNS } from "@/app/api/_lib/users";
 import { revalidateSessionProfiles } from "@/lib/auth/session-profile";
+import { syncApps } from "@/lib/cache-clear";
 
 const updateSchema = z.object({
   name: z.string().nullable().optional(),
@@ -162,6 +163,7 @@ export async function PUT(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   revalidateSessionProfiles();
+  syncApps("user saved");
 
   return NextResponse.json(data);
 }
@@ -208,6 +210,7 @@ export async function DELETE(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   revalidateSessionProfiles();
+  syncApps("user deleted");
 
   return NextResponse.json({ success: true });
 }

@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { syncApps } from "@/lib/cache-clear";
 import { requireSession } from "@/lib/auth/require-session";
 import { canManageContent, isAdmin } from "@/lib/auth/permissions";
 import { managerAssignError } from "@/lib/auth/user-admin";
@@ -136,5 +137,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  syncApps("user added");
   return NextResponse.json(profile, { status: 201 });
 }

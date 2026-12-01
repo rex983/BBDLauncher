@@ -3,6 +3,7 @@ import { z } from "zod";
 import { validationError } from "@/app/api/_lib/validation";
 import { isKnownOffice } from "@/lib/org/lists";
 import { loadTeamPeople, loadTeams, peopleProblem, setTeamMembers, TeamsMissingError } from "@/lib/teams";
+import { syncApps } from "@/lib/cache-clear";
 import { dbError, teamGate } from "./_gate";
 
 const createSchema = z.object({
@@ -53,6 +54,8 @@ export async function POST(req: NextRequest) {
     .single();
   if (error) return dbError(error.message, error.code);
 
+  // The team row is saved by now, so the apps are told even if its members failed.
+  syncApps("team added");
   const memberErr = await setTeamMembers(gate.supabase, data.id, member_ids, gate.session.user.profileId || null);
   if (memberErr) return dbError(memberErr);
   return NextResponse.json({ id: data.id }, { status: 201 });

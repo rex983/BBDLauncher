@@ -3,6 +3,7 @@
 // session bump, and each export writes a new timestamped file.
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { syncApps } from "@/lib/cache-clear";
 import { isClockedIn } from "@/lib/timesheets/server";
 import { EXPORT_BUCKET } from "./service";
 import { revalidateSessionProfiles } from "@/lib/auth/session-profile";
@@ -33,6 +34,7 @@ export async function deactivateLauncherAccount(
     .eq("id", profileId);
   if (error) return { ok: false, error: error.message };
   revalidateSessionProfiles();
+  syncApps("user deactivated");
 
   let clockedOut = false;
   if (await isClockedIn(profileId)) {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { validationError } from "@/app/api/_lib/validation";
 import { isKnownOffice } from "@/lib/org/lists";
 import { peopleProblem, setTeamMembers } from "@/lib/teams";
+import { syncApps } from "@/lib/cache-clear";
 import { dbError, teamGate } from "../_gate";
 
 const patchSchema = z.object({
@@ -59,6 +60,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (body.leader_id !== undefined) update.leader_id = body.leader_id;
   const { error } = await gate.supabase.from("launcher_teams").update(update).eq("id", id);
   if (error) return dbError(error.message, error.code);
+  // The team row is saved by now, so the apps are told even if its members fail.
+  syncApps("team saved");
 
   if (body.member_ids) {
     const memberErr = await setTeamMembers(gate.supabase, id, body.member_ids, gate.session.user.profileId || null);
@@ -75,5 +78,6 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (!team) return NextResponse.json({ error: "Team not found" }, { status: 404 });
   const { error } = await gate.supabase.from("launcher_teams").delete().eq("id", id);
   if (error) return dbError(error.message, error.code);
+  syncApps("team deleted");
   return NextResponse.json({ ok: true });
 }
