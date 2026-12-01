@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateCacheClearToken } from "@/lib/sso/jwt-issuer";
 
@@ -126,4 +127,27 @@ export async function clearCaches(target: string): Promise<CacheClearResult[] | 
   }
   const app = apps.find((a) => a.id === target);
   return app ? [await clearApp(app)] : null;
+}
+
+/**
+ * Call after saving anything the other apps read about people: a user's name,
+ * role, office, department or status, a team's leader or members, a role's
+ * permissions. Each app keeps those reads for a minute or two and then hands
+ * the old copy to its next visitor once more, so without this a change shows
+ * up late. Runs after the response is sent, so the save isn't slowed down;
+ * an app that can't be reached catches up when its own timer runs out.
+ */
+export function syncApps(what: string): void {
+  after(async () => {
+    try {
+      const results = await Promise.all((await appTargets()).map(clearApp));
+      const failed = results.filter((r) => !r.ok).map((r) => `${r.name} (${r.detail})`);
+      console.log(
+        `[people-sync] ${what}: ${results.length - failed.length} apps refreshed` +
+          (failed.length ? `, failed: ${failed.join(", ")}` : ""),
+      );
+    } catch (e) {
+      console.error(`[people-sync] ${what}:`, e instanceof Error ? e.message : e);
+    }
+  });
 }

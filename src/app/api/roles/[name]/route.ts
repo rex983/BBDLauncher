@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth/require-session";
 import { BUILTIN_ROLES, isActsAsTarget } from "@/lib/auth/permissions";
 import { bustLauncherCache } from "@/lib/launcher/cache";
+import { syncApps } from "@/lib/cache-clear";
 import { NextRequest, NextResponse } from "next/server";
 import { validationError } from "@/app/api/_lib/validation";
 import { z } from "zod";
@@ -83,8 +84,9 @@ export async function PUT(
   }
 
   // Launcher sessions re-resolve permRole and appsOnly from this cache on
-  // their next request; other apps pick it up on their 60s recheck.
+  // their next request; the other apps are told to re-read now.
   bustLauncherCache("roles");
+  syncApps("role saved");
   return NextResponse.json(data);
 }
 
@@ -133,5 +135,6 @@ export async function DELETE(
 
   bustLauncherCache("roles");
   bustLauncherCache("apps");
+  syncApps("role deleted");
   return NextResponse.json({ success: true });
 }
