@@ -19,6 +19,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,9 +67,12 @@ import {
   CASE_STATUS_VARIANT,
   EVENT_LABEL,
   OFFBOARDING_REASON_LABEL,
+  OFFBOARDING_REASONS,
   TASK_STATUS_LABEL,
   isOpenTask,
   type CaseDetail,
+  type OffboardingCase,
+  type OffboardingReason,
   type OffboardingTask,
   type PersonRef,
   type TaskStatus,
@@ -77,6 +88,7 @@ export function OffboardingCaseShell({ initial, isAdmin }: { initial: CaseDetail
   // Section the "Add task" dialog is adding to.
   const [addTo, setAddTo] = useState<string | null>(null);
   const [editing, setEditing] = useState<OffboardingTask | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
   const c = detail.case;
   const isOpen = c.status === "open";
   const base = `/api/offboarding/cases/${c.id}`;
@@ -231,6 +243,11 @@ export function OffboardingCaseShell({ initial, isAdmin }: { initial: CaseDetail
               Match checklist
             </Button>
           )}
+          {/* Allowed on closed cases too: a misfiled reason is often spotted late. */}
+          <Button variant="outline" onClick={() => setEditingDetails(true)} disabled={!!busy}>
+            <Pencil className="mr-2 h-4 w-4" />
+            Edit details
+          </Button>
           <Button variant="outline" onClick={() => window.print()}>
             <Printer className="mr-2 h-4 w-4" />
             Print record
@@ -436,6 +453,18 @@ export function OffboardingCaseShell({ initial, isAdmin }: { initial: CaseDetail
         }}
       />
 
+      {editingDetails && (
+        <EditDetailsDialog
+          c={c}
+          onClose={() => setEditingDetails(false)}
+          onSave={async (body) => {
+            const err = await send(base, "PATCH", body);
+            if (!err) await reload();
+            return err;
+          }}
+        />
+      )}
+
       {editing && (
         <EditTaskDialog
           key={editing.id}
@@ -607,10 +636,96 @@ function EventExtra({
     const removed = Array.isArray(details.removed) ? details.removed.length : 0;
     text = `${details.added ?? 0} added, ${removed} removed`;
   } else if (type === "case_updated" && Array.isArray(details.changes)) {
-    text = (details.changes as Array<{ field: string }>).map((ch) => ch.field.replace("_", " ")).join(", ");
+    text = (details.changes as Array<{ field: string; from: unknown; to: unknown }>)
+      .map((ch) => {
+        if (ch.field === "reason") return `reason: ${reasonLabel(ch.from)} → ${reasonLabel(ch.to)}`;
+        if (ch.field === "last_day") return `last day: ${fmtDay(ch.from as string)} → ${fmtDay(ch.to as string)}`;
+        return ch.field.replace("_", " ");
+      })
+      .join(" · ");
   }
   if (!text) return null;
   return <div className="text-xs text-muted-foreground">{text}</div>;
+}
+
+const reasonLabel = (v: unknown) => OFFBOARDING_REASON_LABEL[v as OffboardingReason] ?? String(v);
+
+// Fix what was entered when the case was started (wrong reason, wrong day).
+// Every change is written to the activity log with the old and new value.
+function EditDetailsDialog({
+  c,
+  onClose,
+  onSave,
+}: {
+  c: OffboardingCase;
+  onClose: () => void;
+  onSave: (body: { last_day: string; reason: OffboardingReason; notes: string | null }) => Promise<string | null>;
+}) {
+  const [lastDay, setLastDay] = useState(c.last_day);
+  const [reason, setReason] = useState<OffboardingReason>(c.reason);
+  const [notes, setNotes] = useState(c.notes ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    const err = await onSave({ last_day: lastDay, reason, notes: notes || null });
+    setSaving(false);
+    if (err) {
+      setError(err);
+      return;
+    }
+    onClose();
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit details</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="ob-edit-last-day">Last day</Label>
+              <Input
+                id="ob-edit-last-day"
+                type="date"
+                value={lastDay}
+                onChange={(e) => setLastDay(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Reason</Label>
+              <Select value={reason} onValueChange={(v) => setReason(v as OffboardingReason)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {OFFBOARDING_REASONS.map((r) => (
+                    <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="ob-edit-notes">Notes</Label>
+            <Textarea id="ob-edit-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </div>
+          <p className="text-xs text-muted-foreground">Changes are recorded in the activity log.</p>
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          <div className="flex justify-end">
+            <Button type="submit" disabled={saving || !lastDay}>
+              {saving ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function TaskRow({
