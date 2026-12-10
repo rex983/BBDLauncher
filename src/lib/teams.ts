@@ -20,6 +20,7 @@ export interface TeamPerson {
   email: string;
   role: string;
   office: string | null;
+  is_active: boolean;
 }
 
 const TABLE_MISSING = new Set(["PGRST205", "42P01"]);
@@ -56,13 +57,47 @@ export async function loadTeams(supabase: SupabaseClient, office: string | null)
 export async function loadTeamPeople(supabase: SupabaseClient, office: string | null): Promise<TeamPerson[]> {
   let q = supabase
     .from("profiles")
-    .select("id, name:full_name, email, role, office")
+    .select("id, name:full_name, email, role, office, is_active")
     .eq("is_active", true)
     .order("full_name");
   if (office) q = q.eq("office", office);
   const { data, error } = await q;
   if (error) throw new Error(error.message);
   return (data ?? []) as TeamPerson[];
+}
+
+/**
+ * People still on a team (or leading one) who can no longer be picked: made
+ * inactive, or moved to another office. The page lists them so they can be
+ * taken off; `people` is who loadTeamPeople already returned.
+ */
+export async function loadTeamLeftovers(
+  supabase: SupabaseClient,
+  teams: Team[],
+  people: TeamPerson[],
+): Promise<TeamPerson[]> {
+  const known = new Set(people.map((p) => p.id));
+  const ids = [
+    ...new Set(teams.flatMap((t) => [...(t.leader_id ? [t.leader_id] : []), ...t.member_ids])),
+  ].filter((id) => !known.has(id));
+  if (!ids.length) return [];
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, name:full_name, email, role, office, is_active")
+    .in("id", ids)
+    .order("full_name");
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((p) => ({ ...p, is_active: p.is_active === true })) as TeamPerson[];
+}
+
+/** Teams in scope plus everyone the page needs: pickable people, then leftovers. */
+export async function loadTeamsAndPeople(
+  supabase: SupabaseClient,
+  office: string | null,
+): Promise<{ teams: Team[]; people: TeamPerson[] }> {
+  const [teams, people] = await Promise.all([loadTeams(supabase, office), loadTeamPeople(supabase, office)]);
+  const leftovers = await loadTeamLeftovers(supabase, teams, people);
+  return { teams, people: [...people, ...leftovers] };
 }
 
 /**

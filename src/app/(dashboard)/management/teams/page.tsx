@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { teamScope } from "@/lib/auth/permissions";
 import { getOffices } from "@/lib/org/lists";
-import { loadTeamPeople, loadTeams, TeamsMissingError, type Team, type TeamPerson } from "@/lib/teams";
+import { loadTeamsAndPeople, TeamsMissingError, type Team, type TeamPerson } from "@/lib/teams";
 import TeamsShell from "./TeamsShell";
 
 // Team leaders and the reps on their teams. Admins see every office;
@@ -22,7 +22,7 @@ export default async function TeamsPage() {
   let people: TeamPerson[] = [];
   let setupError: string | null = null;
   try {
-    [teams, people] = await Promise.all([loadTeams(supabase, scope.office), loadTeamPeople(supabase, scope.office)]);
+    ({ teams, people } = await loadTeamsAndPeople(supabase, scope.office));
   } catch (e) {
     setupError = e instanceof TeamsMissingError ? e.message : `Couldn't load teams: ${(e as Error).message}`;
   }
