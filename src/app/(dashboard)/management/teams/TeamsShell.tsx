@@ -58,7 +58,14 @@ export default function TeamsShell({
   const nameOf = (id: string | null) => {
     if (!id) return null;
     const p = personById.get(id);
-    return p ? p.name || p.email : "Former employee";
+    if (!p) return "Former employee";
+    return `${p.name || p.email}${p.is_active ? "" : " (inactive)"}`;
+  };
+  /** Why someone on the team can't be picked anymore, or null when they can. */
+  const leftoverNote = (p: TeamPerson, office: string) => {
+    if (!p.is_active) return "inactive";
+    if (p.office !== office) return p.office ? `now in ${officeLabel(p.office)}` : "no office";
+    return null;
   };
 
   const reload = async () => {
@@ -121,16 +128,26 @@ export default function TeamsShell({
   };
 
   // The dialog's people: the team's office, the leader left out of the list.
+  // People already on the team stay listed even when they've gone inactive or
+  // changed office, so they can be unticked (or left alone).
+  const saved = draft?.id ? teams.find((t) => t.id === draft.id) : undefined;
+  const onTeam = new Set(
+    saved && draft && saved.office === draft.office
+      ? [...saved.member_ids, ...(saved.leader_id ? [saved.leader_id] : [])]
+      : [],
+  );
+  const pickable = (p: TeamPerson) =>
+    !!draft && ((p.is_active && p.office === draft.office) || onTeam.has(p.id));
   const candidates = draft
     ? people
-        .filter((p) => p.office === draft.office && p.id !== draft.leader_id)
+        .filter((p) => pickable(p) && p.id !== draft.leader_id)
         .filter((p) => {
           const q = search.trim().toLowerCase();
           return !q || (p.name ?? "").toLowerCase().includes(q) || p.email.toLowerCase().includes(q);
         })
     : [];
-  const leaderOptions = draft ? people.filter((p) => p.office === draft.office) : [];
-  const unassigned = people.filter((p) => !teamOf.has(p.id) && p.role === "sales_rep").length;
+  const leaderOptions = draft ? people.filter(pickable) : [];
+  const unassigned = people.filter((p) => p.is_active && !teamOf.has(p.id) && p.role === "sales_rep").length;
 
   const byOffice = new Map<string, Team[]>();
   for (const t of teams) byOffice.set(t.office, [...(byOffice.get(t.office) ?? []), t]);
@@ -254,7 +271,7 @@ export default function TeamsShell({
                   <option value="">No leader</option>
                   {leaderOptions.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name || p.email} · {roleLabel(p.role)}
+                      {p.name || p.email} · {leftoverNote(p, draft.office) ?? roleLabel(p.role)}
                     </option>
                   ))}
                 </select>
@@ -292,7 +309,9 @@ export default function TeamsShell({
                             {on ? `moves from ${elsewhere.name}` : `on ${elsewhere.name}`}
                           </span>
                         )}
-                        <span className="text-xs text-muted-foreground">{roleLabel(p.role)}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {leftoverNote(p, draft.office) ?? roleLabel(p.role)}
+                        </span>
                       </label>
                     );
                   })}

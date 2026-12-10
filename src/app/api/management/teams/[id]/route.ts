@@ -48,9 +48,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const members =
     body.member_ids ??
     ((team.launcher_team_members as { profile_id: string }[] | null) ?? []).map((m) => m.profile_id);
-  // Everyone the team ends up with must be in its office (checked again
-  // when the office changes, for the people already on it).
-  const problem = await peopleProblem(gate.supabase, office, [...(leader ? [leader] : []), ...members]);
+  const current = (team.launcher_team_members as { profile_id: string }[] | null) ?? [];
+  // Everyone joining must be active and in the team's office. People already
+  // on it may stay as they are (someone made inactive since must not block
+  // the save), unless the office changes: then everyone is checked again.
+  const onTeam = new Set(
+    office === team.office
+      ? [...current.map((m) => m.profile_id), ...(team.leader_id ? [team.leader_id as string] : [])]
+      : [],
+  );
+  const toCheck = [...(leader ? [leader] : []), ...members].filter((pid) => !onTeam.has(pid));
+  const problem = await peopleProblem(gate.supabase, office, toCheck);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };

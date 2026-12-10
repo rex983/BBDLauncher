@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { validationError } from "@/app/api/_lib/validation";
 import { isKnownOffice } from "@/lib/org/lists";
-import { loadTeamPeople, loadTeams, peopleProblem, setTeamMembers, TeamsMissingError } from "@/lib/teams";
+import { loadTeamsAndPeople, peopleProblem, setTeamMembers, TeamsMissingError } from "@/lib/teams";
 import { dbError, teamGate } from "./_gate";
 
 const createSchema = z.object({
@@ -19,10 +19,7 @@ export async function GET(req: NextRequest) {
   if (!gate.ok) return gate.response;
   const office = gate.office ?? (req.nextUrl.searchParams.get("office") || null);
   try {
-    const [teams, people] = await Promise.all([
-      loadTeams(gate.supabase, office),
-      loadTeamPeople(gate.supabase, office),
-    ]);
+    const { teams, people } = await loadTeamsAndPeople(gate.supabase, office);
     return NextResponse.json({ teams, people });
   } catch (e) {
     const status = e instanceof TeamsMissingError ? 503 : 500;
