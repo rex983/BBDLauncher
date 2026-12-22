@@ -11,7 +11,8 @@ export type MemoEventType =
   | "archived"
   | "recipient_read"
   | "recipient_acknowledged"
-  | "reminder_sent";
+  | "reminder_sent"
+  | "slack_dm_sent";
 
 export interface LogMemoEventParams {
   memoId: string;
@@ -45,4 +46,5 @@ export const MEMO_EVENT_LABEL: Record<MemoEventType, string> = {
   recipient_read: "Recipient opened the memo",
   recipient_acknowledged: "Recipient acknowledged & signed",
   reminder_sent: "Reminder sent",
+  slack_dm_sent: "Slack messages sent",
 };

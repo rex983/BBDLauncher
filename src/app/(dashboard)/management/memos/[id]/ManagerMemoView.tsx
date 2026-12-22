@@ -510,6 +510,10 @@ export function ManagerMemoView({
                     {e.event_type === "reminder_sent" &&
                       typeof e.details?.count === "number" &&
                       ` to ${e.details.count} ${e.details.count === 1 ? "person" : "people"}`}
+                    {e.event_type === "slack_dm_sent" &&
+                      (e.details?.connected === false
+                        ? ": none, Slack isn't connected"
+                        : ` to ${e.details?.count} of ${e.details?.of} people`)}
                   </span>
                   {e.actor_name && (
                     <span className="text-muted-foreground">
