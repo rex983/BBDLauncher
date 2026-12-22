@@ -27,7 +27,7 @@ import {
   MEMO_STATUS_LABEL,
   MEMO_PRIORITY_VARIANT,
 } from "@/lib/memos/types";
-import { Archive, CheckCircle2, Eye, Pencil, Save, Send, Trash2, X } from "lucide-react";
+import { Archive, BellRing, CheckCircle2, Eye, Pencil, Save, Send, Trash2, X } from "lucide-react";
 import type { ManagerMemoPageData } from "./page";
 import { PersonLink } from "@/components/features/people/person-peek";
 
@@ -63,6 +63,8 @@ export function ManagerMemoView({
   const [editBody, setEditBody] = useState(data.body);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [reminding, setReminding] = useState(false);
+  const [remindNote, setRemindNote] = useState<string | null>(null);
   const [show, setShow] = useState<"waiting" | "done" | "all">("all");
 
   // People still to acknowledge come first, then the rest, each by name.
@@ -70,6 +72,11 @@ export function ManagerMemoView({
     (a.name || "").localeCompare(b.name || "");
   const waiting = memo.recipients.filter((r) => !r.acknowledged_at).sort(byName);
   const done = memo.recipients.filter((r) => r.acknowledged_at).sort(byName);
+  // Deactivated accounts can't sign in, so they are not reminded.
+  const remindable = waiting.filter((r) => r.is_active);
+  const lastReminder = [...memo.events]
+    .reverse()
+    .find((e) => e.event_type === "reminder_sent");
   const shown =
     show === "waiting" ? waiting : show === "done" ? done : [...waiting, ...done];
 
@@ -114,6 +121,34 @@ export function ManagerMemoView({
       setError((await res.json().catch(() => ({}))).error || "Publish failed");
       return;
     }
+    router.refresh();
+  };
+
+  const remind = async () => {
+    const n = remindable.length;
+    if (
+      !confirm(
+        `Send a reminder to the ${n} ${n === 1 ? "person" : "people"} who ${n === 1 ? "hasn't" : "haven't"} acknowledged this memo?`,
+      )
+    )
+      return;
+    setReminding(true);
+    setError(null);
+    setRemindNote(null);
+    const res = await fetch(`/api/management/memos/${memo.id}/remind`, {
+      method: "POST",
+    });
+    setReminding(false);
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(out.error || "Reminder failed");
+      return;
+    }
+    setRemindNote(
+      out.reminded > 0
+        ? `Reminder sent to ${out.reminded} ${out.reminded === 1 ? "person" : "people"}.`
+        : "No one left to remind.",
+    );
     router.refresh();
   };
 
@@ -352,6 +387,18 @@ export function ManagerMemoView({
               Recipients ({memo.stats.delivered})
             </p>
             <div className="flex flex-wrap gap-1 print:hidden">
+              {memo.status === "published" && remindable.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mr-2"
+                  onClick={remind}
+                  disabled={reminding}
+                >
+                  <BellRing className="mr-2 h-4 w-4" />
+                  {reminding ? "Sending…" : `Remind the ${remindable.length} not yet`}
+                </Button>
+              )}
               {(
                 [
                   ["all", `Everyone (${memo.recipients.length})`],
@@ -432,7 +479,11 @@ export function ManagerMemoView({
           <p className="text-xs text-muted-foreground">
             {memo.stats.read}/{memo.stats.delivered} read ·{" "}
             {memo.stats.acknowledged}/{memo.stats.delivered} acknowledged
+            {lastReminder && ` · last reminder ${fmtDate(lastReminder.created_at)}`}
           </p>
+          {remindNote && (
+            <p className="text-xs text-emerald-700 dark:text-emerald-400">{remindNote}</p>
+          )}
         </CardContent>
       </Card>
 
@@ -449,7 +500,12 @@ export function ManagerMemoView({
                   <span className="text-muted-foreground">
                     {fmtDate(e.created_at)} ·{" "}
                   </span>
-                  <span className="font-medium">{label}</span>
+                  <span className="font-medium">
+                    {label}
+                    {e.event_type === "reminder_sent" &&
+                      typeof e.details?.count === "number" &&
+                      ` to ${e.details.count} ${e.details.count === 1 ? "person" : "people"}`}
+                  </span>
                   {e.actor_name && (
                     <span className="text-muted-foreground">
                       {" "}
