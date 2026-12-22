@@ -63,6 +63,15 @@ export function ManagerMemoView({
   const [editBody, setEditBody] = useState(data.body);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [show, setShow] = useState<"waiting" | "done" | "all">("all");
+
+  // People still to acknowledge come first, then the rest, each by name.
+  const byName = (a: { name: string | null }, b: { name: string | null }) =>
+    (a.name || "").localeCompare(b.name || "");
+  const waiting = memo.recipients.filter((r) => !r.acknowledged_at).sort(byName);
+  const done = memo.recipients.filter((r) => r.acknowledged_at).sort(byName);
+  const shown =
+    show === "waiting" ? waiting : show === "done" ? done : [...waiting, ...done];
 
   const canEdit =
     memo.status !== "archived" &&
@@ -164,6 +173,15 @@ export function ManagerMemoView({
         <Badge variant="outline">{MEMO_CATEGORY_LABEL[memo.category]}</Badge>
         <Badge variant="secondary">{MEMO_STATUS_LABEL[memo.status]}</Badge>
         <span className="text-xs text-muted-foreground">{audienceLabel}</span>
+        {memo.recipients.length > 0 && (
+          <a
+            href="#recipients"
+            className="text-xs font-medium underline underline-offset-2 print:hidden"
+          >
+            {done.length} of {memo.recipients.length} acknowledged
+            {waiting.length > 0 ? ` · ${waiting.length} not yet` : ""}
+          </a>
+        )}
       </div>
 
       <Card>
@@ -327,33 +345,61 @@ export function ManagerMemoView({
         )}
       </div>
 
-      <Card>
+      <Card id="recipients" className="scroll-mt-4">
         <CardContent className="space-y-3 py-6">
-          <p className="text-sm font-medium">
-            Recipients ({memo.stats.delivered})
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium">
+              Recipients ({memo.stats.delivered})
+            </p>
+            <div className="flex flex-wrap gap-1 print:hidden">
+              {(
+                [
+                  ["all", `Everyone (${memo.recipients.length})`],
+                  ["waiting", `Not yet (${waiting.length})`],
+                  ["done", `Acknowledged (${done.length})`],
+                ] as const
+              ).map(([key, label]) => (
+                <Button
+                  key={key}
+                  size="sm"
+                  variant={show === key ? "default" : "outline"}
+                  onClick={() => setShow(key)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </div>
           <div className="rounded-md border">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Employee</TableHead>
+                  <TableHead>Office</TableHead>
                   <TableHead>Delivered</TableHead>
                   <TableHead>Read</TableHead>
                   <TableHead>Acknowledged</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {memo.recipients.length === 0 && (
+                {shown.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center text-muted-foreground py-4">
-                      No recipients yet.
+                    <TableCell colSpan={5} className="text-center text-muted-foreground py-4">
+                      {memo.recipients.length === 0
+                        ? "No recipients yet."
+                        : show === "waiting"
+                          ? "Everyone has acknowledged."
+                          : "No one has acknowledged yet."}
                     </TableCell>
                   </TableRow>
                 )}
-                {memo.recipients.map((r) => (
+                {shown.map((r) => (
                   <TableRow key={r.id}>
                     <TableCell className="font-medium">
                       <PersonLink id={r.profile_id} name={r.name || r.profile_id} />
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {r.office || "—"}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {fmtDate(r.delivered_at)}
@@ -375,7 +421,7 @@ export function ManagerMemoView({
                           {fmtDate(r.acknowledged_at)}
                         </span>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-amber-700 dark:text-amber-400">Not yet</span>
                       )}
                     </TableCell>
                   </TableRow>
