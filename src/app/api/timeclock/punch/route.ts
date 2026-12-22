@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMyStateToday, lateClockIn } from "@/lib/timesheets/server";
+import { pendingMemosFor } from "@/lib/memos/pending";
 import type { LiveStatus, PunchEventType, TimePunch } from "@/lib/timesheets/state";
 import { NextRequest, NextResponse } from "next/server";
 import { validationError } from "@/app/api/_lib/validation";
@@ -34,11 +35,16 @@ export async function POST(req: NextRequest) {
 
   // The lateness check only matters for a clock-in, but it doesn't depend on
   // today's punches, so it runs alongside them instead of after.
-  const [{ state, punches: todays }, late] = await Promise.all([
+  // Clocking in or out waits on any memo the person hasn't acknowledged.
+  // Lunch and breaks don't.
+  const gated =
+    parsed.data.event_type === "clock_in" || parsed.data.event_type === "clock_out";
+  const [{ state, punches: todays }, late, memos] = await Promise.all([
     getMyStateToday(session.user.profileId),
     parsed.data.event_type === "clock_in"
       ? lateClockIn(session.user.profileId)
       : Promise.resolve(null),
+    gated ? pendingMemosFor(session.user.profileId) : Promise.resolve([]),
   ]);
   const allowed = LEGAL_TRANSITIONS[state.status];
   if (!allowed.includes(parsed.data.event_type)) {
@@ -48,6 +54,21 @@ export async function POST(req: NextRequest) {
         current_status: state.status,
       },
       { status: 409 },
+    );
+  }
+
+  if (memos.length > 0) {
+    const word = parsed.data.event_type === "clock_in" ? "in" : "out";
+    return NextResponse.json(
+      {
+        error:
+          memos.length === 1
+            ? `Read and acknowledge your memo before clocking ${word}.`
+            : `Read and acknowledge your ${memos.length} memos before clocking ${word}.`,
+        memos_required: true,
+        memos,
+      },
+      { status: 422 },
     );
   }
 
