@@ -13,6 +13,7 @@ import { redirect } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { auth } from "@/auth";
 import { getMyScheduleToday, getMyStateToday } from "@/lib/timesheets/server";
+import { pendingMemosFor } from "@/lib/memos/pending";
 import { SIDEBAR_COOKIE, parseSidebarState } from "@/components/layout/sidebar-state";
 
 function SidebarSkeleton({ collapsed }: { collapsed: boolean }) {
@@ -38,9 +39,10 @@ export default async function DashboardLayout({
   // notices a deactivated or signed-out account.
   if (!session?.user) redirect("/login");
   const profileId = session?.user?.profileId;
-  const [clock, schedule, cookieStore] = await Promise.all([
+  const [clock, schedule, memos, cookieStore] = await Promise.all([
     profileId ? getMyStateToday(profileId).catch(() => null) : null,
     profileId ? getMyScheduleToday(profileId).catch(() => null) : null,
+    profileId ? pendingMemosFor(profileId) : [],
     cookies(),
   ]);
   const sidebarState = parseSidebarState(cookieStore.get(SIDEBAR_COOKIE)?.value);
@@ -54,7 +56,11 @@ export default async function DashboardLayout({
       <Suspense>
         <RolePreviewProvider>
           <PersonPeekProvider>
-          <ClockGate initialState={clock?.state ?? null} initialSchedule={schedule}>
+          <ClockGate
+            initialState={clock?.state ?? null}
+            initialSchedule={schedule}
+            initialMemos={memos}
+          >
             <div className="min-h-screen bg-background">
               <Header />
               <div className="flex">

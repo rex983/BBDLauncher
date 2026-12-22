@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { AlarmClock, CalendarCheck, Clock, LogIn, LogOut } from "lucide-react";
 import { fmtTime } from "@/components/shared/format";
+import { MemoGateCard } from "./MemoGateCard";
+import type { PendingMemo } from "@/lib/memos/pending";
 import { MyNumbersCompact, TeamReportsCompact } from "@/components/features/goals/MyGoals";
 import type { LiveState, PunchEventType } from "@/lib/timesheets/state";
 import type { TodayScheduleData } from "@/lib/timesheets/server";
@@ -104,12 +106,15 @@ export function ClockGate({
   children,
   initialState = null,
   initialSchedule = null,
+  initialMemos = [],
 }: {
   children: React.ReactNode;
   // Server-fetched in the layout so the gate paints correctly on the first
   // frame instead of flashing the app (or the overlay) while /me resolves.
   initialState?: LiveState | null;
   initialSchedule?: ScheduleData | null;
+  // Memos this person still has to acknowledge before clocking in or out.
+  initialMemos?: PendingMemo[];
 }) {
   const [state, setState] = useState<LiveState | null>(initialState);
   const [schedule, setSchedule] = useState<ScheduleData | null>(initialSchedule);
@@ -120,6 +125,10 @@ export function ClockGate({
   // Set when the server rejects a late clock-in for want of a reason.
   const [late, setLate] = useState<{ minutes: number; scheduled_start: string } | null>(null);
   const [lateReason, setLateReason] = useState("");
+  const [memos, setMemos] = useState<PendingMemo[]>(initialMemos);
+  // Set when a clock-out was stopped by an unacknowledged memo; it goes
+  // through on its own once the last memo is acknowledged.
+  const [heldClockOut, setHeldClockOut] = useState(false);
 
   const load = useCallback(async () => {
     loadedAt.current = Date.now();
@@ -133,6 +142,7 @@ export function ClockGate({
         const data = await res.json();
         setState(data.state ?? null);
         if (data.schedule) setSchedule(data.schedule);
+        if (Array.isArray(data.memos)) setMemos(data.memos);
       }
     } catch {
       // Fail-open: if we can't reach the API, don't lock the user out of
@@ -186,10 +196,18 @@ export function ClockGate({
           return null;
         }
         const b = await res.json().catch(() => ({}));
+        if (res.status === 422 && b.memos_required && Array.isArray(b.memos)) {
+          // The gate puts the memo up; the clock-out follows the last one.
+          setMemos(b.memos);
+          setHeldClockOut(event_type === "clock_out");
+          return null;
+        }
         return typeof b.error === "string" ? b.error : "Punch failed";
       }
       const data = await res.json();
       setState(data.state);
+      // The server only lets a clock-in/out through with nothing waiting.
+      if (event_type === "clock_in" || event_type === "clock_out") setMemos([]);
       return null;
     },
     [load],
@@ -220,6 +238,9 @@ export function ClockGate({
         setState(body.state);
         setLate(null);
         setLateReason("");
+        setMemos([]);
+      } else if (res.status === 422 && body.memos_required && Array.isArray(body.memos)) {
+        setMemos(body.memos);
       } else if (res.status === 422 && body.late_reason_required) {
         setLate({ minutes: body.minutes_late, scheduled_start: body.scheduled_start });
       } else if (res.status === 409) {
@@ -236,6 +257,16 @@ export function ClockGate({
   const reasonReady = lateReason.trim().length >= 3;
 
   const locked = !loading && (state === null || state.status === "clocked_out");
+  const memoHold = !locked && heldClockOut && memos.length > 0;
+
+  const memoAcknowledged = async (memoId: string) => {
+    const rest = memos.filter((m) => m.id !== memoId);
+    setMemos(rest);
+    if (rest.length > 0 || !heldClockOut) return;
+    setHeldClockOut(false);
+    const err = await punch("clock_out");
+    if (err) alert(err);
+  };
   const ctx = useMemo(
     () => ({ state, loading, punch, schedule, setSchedule }),
     [state, loading, punch, schedule],
@@ -244,12 +275,35 @@ export function ClockGate({
   return (
     <TimeClockContext.Provider value={ctx}>
       {children}
-      {locked && (
+      {(locked || memoHold) && (
         <div
           className="fixed inset-0 z-[60] flex overflow-y-auto bg-background/90 p-4 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
         >
+          {memos.length > 0 ? (
+            <div className="m-auto w-full max-w-2xl rounded-xl border bg-card p-8 shadow-lg">
+              <MemoGateCard
+                key={memos[0].id}
+                memo={memos[0]}
+                remaining={memos.length}
+                action={locked ? "in" : "out"}
+                onAcknowledged={memoAcknowledged}
+                onCancel={locked ? undefined : () => setHeldClockOut(false)}
+              />
+              {locked && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mt-3 w-full text-muted-foreground"
+                  onClick={() => signOut({ callbackUrl: "/login" })}
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  Sign out
+                </Button>
+              )}
+            </div>
+          ) : (
           <div className="m-auto w-full max-w-md rounded-xl border bg-card p-8 text-center shadow-lg">
             {late ? (
               <>
@@ -313,6 +367,7 @@ export function ClockGate({
             <TeamReportsCompact />
             <UpcomingTimeOff />
           </div>
+          )}
         </div>
       )}
     </TimeClockContext.Provider>

@@ -146,7 +146,10 @@ export function ManagerMemoView({
     }
     setRemindNote(
       out.reminded > 0
-        ? `Reminder sent to ${out.reminded} ${out.reminded === 1 ? "person" : "people"}.`
+        ? `Reminder sent to ${out.reminded} ${out.reminded === 1 ? "person" : "people"}` +
+            (typeof out.slack === "number"
+              ? `; ${out.slack} also got a Slack message.`
+              : ". Slack isn't connected, so no Slack messages went out.")
         : "No one left to remind.",
     );
     router.refresh();
@@ -387,7 +390,9 @@ export function ManagerMemoView({
               Recipients ({memo.stats.delivered})
             </p>
             <div className="flex flex-wrap gap-1 print:hidden">
-              {memo.status === "published" && remindable.length > 0 && (
+              {memo.status === "published" &&
+                memo.acknowledgement_mode !== "informational" &&
+                remindable.length > 0 && (
                 <Button
                   size="sm"
                   variant="outline"
