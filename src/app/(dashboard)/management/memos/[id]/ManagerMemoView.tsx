@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AttachmentPreview } from "@/components/shared/AttachmentPreview";
+import { LinkedText } from "@/components/shared/LinkedText";
 import { MEMO_EVENT_LABEL } from "@/lib/memos/audit";
 import {
   formatMemoNumber,
@@ -206,7 +207,7 @@ export function ManagerMemoView({
 
           {!editing ? (
             <div className="whitespace-pre-wrap text-base leading-relaxed">
-              {memo.body}
+              <LinkedText text={memo.body} />
             </div>
           ) : (
             <div className="space-y-3">
