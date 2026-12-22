@@ -46,6 +46,7 @@ export interface ManagerMemoPageData {
     signature_text: string | null;
     name: string | null;
     office: string | null;
+    is_active: boolean;
   }[];
   events: {
     id: string;
@@ -148,6 +149,7 @@ export default async function ManagerMemoDetailPage({
       signature_text: r.signature_text,
       name: nameMap.get(r.profile_id) || null,
       office: peopleMap.get(r.profile_id)?.office ?? null,
+      is_active: peopleMap.get(r.profile_id)?.is_active ?? false,
     }));
   const events = (eventsRes.data || [])
     .filter(

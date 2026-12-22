@@ -10,7 +10,8 @@ export type MemoEventType =
   | "edited"
   | "archived"
   | "recipient_read"
-  | "recipient_acknowledged";
+  | "recipient_acknowledged"
+  | "reminder_sent";
 
 export interface LogMemoEventParams {
   memoId: string;
@@ -43,4 +44,5 @@ export const MEMO_EVENT_LABEL: Record<MemoEventType, string> = {
   archived: "Archived",
   recipient_read: "Recipient opened the memo",
   recipient_acknowledged: "Recipient acknowledged & signed",
+  reminder_sent: "Reminder sent",
 };
