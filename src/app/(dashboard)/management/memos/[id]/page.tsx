@@ -45,6 +45,7 @@ export interface ManagerMemoPageData {
     acknowledged_at: string | null;
     signature_text: string | null;
     name: string | null;
+    office: string | null;
   }[];
   events: {
     id: string;
@@ -146,6 +147,7 @@ export default async function ManagerMemoDetailPage({
       acknowledged_at: r.acknowledged_at,
       signature_text: r.signature_text,
       name: nameMap.get(r.profile_id) || null,
+      office: peopleMap.get(r.profile_id)?.office ?? null,
     }));
   const events = (eventsRes.data || [])
     .filter(
