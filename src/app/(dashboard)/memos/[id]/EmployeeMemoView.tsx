@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AttachmentPreview } from "@/components/shared/AttachmentPreview";
+import { LinkedText } from "@/components/shared/LinkedText";
 import {
   formatMemoNumber,
   MEMO_ACK_MODE_LABEL,
@@ -135,7 +136,7 @@ export function EmployeeMemoView({
           </div>
 
           <div className="whitespace-pre-wrap text-base leading-relaxed">
-            {memo.body}
+            <LinkedText text={memo.body} />
           </div>
 
           {Array.isArray(memo.attachments) && memo.attachments.length > 0 && (
