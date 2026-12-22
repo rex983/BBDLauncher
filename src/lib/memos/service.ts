@@ -9,6 +9,9 @@ import { resolveMemoAudience } from "@/lib/memos/audience";
 import { logMemoEvent } from "@/lib/memos/audit";
 import { createNotification, createNotifications } from "@/lib/notifications/service";
 import { notifyMemoPublished } from "@/lib/slack/notify";
+import { dmMemoPeople, memoLink, memoSlackTitle } from "@/lib/memos/slack-dm";
+import { slackEscape } from "@/lib/slack/escape";
+import { after } from "next/server";
 import {
   formatMemoNumber,
   type MemoAcknowledgementMode,
@@ -162,6 +165,26 @@ export async function publishMemo(params: {
       }).catch(() => undefined);
     }
   }
+
+  // Slack DM to every recipient: check your memos, with the link and who
+  // sent it. Runs after the response so a company-wide memo doesn't keep
+  // the publisher waiting on Slack.
+  const dmText =
+    `:memo: *You have a new memo in the Launcher:* ${memoSlackTitle(numberLabel, memo.title)}\n` +
+    (memo.acknowledgement_mode === "informational"
+      ? "Please check your memos and read it. "
+      : "Please check your memos, then read and acknowledge it. You'll need to before you can clock in or out. ") +
+    `${memoLink(memoId, "Open the memo")}\n` +
+    `Sent by ${slackEscape(authorName || "BBD management")}`;
+  after(async () => {
+    const sent = await dmMemoPeople(profileIds, dmText);
+    await logMemoEvent({
+      memoId,
+      eventType: "slack_dm_sent",
+      actorProfileId,
+      details: { count: sent ?? 0, of: profileIds.length, connected: sent !== null },
+    });
+  });
 
   // Slack: fire-and-forget notification with author + audience summary.
   notifyMemoPublished({
