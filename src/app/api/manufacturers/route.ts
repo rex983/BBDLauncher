@@ -17,7 +17,7 @@ const createSchema = z.object({
 });
 
 export async function GET() {
-  const session = await requireSession();
+  const session = await requireSession(canManageContent);
   if (session instanceof NextResponse) return session;
 
   // Plus the hub's logo, headline, HQ and page link where it has them.

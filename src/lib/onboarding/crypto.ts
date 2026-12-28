@@ -21,7 +21,10 @@ export function encryptPassword(plain: string): string {
 export function decryptPassword(stored: string): string {
   const [v, iv, tag, ct] = stored.split(".");
   if (v !== "v1" || !iv || !tag || !ct) throw new Error("Unreadable password");
-  const decipher = createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64url"));
-  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  // Full 16-byte tag only: GCM otherwise accepts tags cut down to 4 bytes.
+  const authTag = Buffer.from(tag, "base64url");
+  if (authTag.length !== 16) throw new Error("Unreadable password");
+  const decipher = createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64url"), { authTagLength: 16 });
+  decipher.setAuthTag(authTag);
   return Buffer.concat([decipher.update(Buffer.from(ct, "base64url")), decipher.final()]).toString("utf8");
 }

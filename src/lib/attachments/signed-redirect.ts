@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import {
   isTargetInScope,
   resolveTimeDataScope,
+  targetOutranksViewer,
   type ScopedProfile,
 } from "@/lib/auth/scope-check";
 import { NextResponse } from "next/server";
@@ -38,11 +39,13 @@ export async function signedAttachmentRedirect(
 
     const { data: owner } = await supabase
       .from("profiles")
-      .select("department, office, is_active")
+      .select("department, office, is_active, role")
       .eq("id", ownerId)
-      .single<ScopedProfile>();
+      .single<ScopedProfile & { role: string | null }>();
     if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!access.viewerIsAdmin && !isTargetInScope(access.scope, owner)) return forbidden;
+    // Not their boss's documents (see targetOutranksViewer).
+    if (await targetOutranksViewer(session, ownerId, owner.role)) return forbidden;
   }
 
   if (opts.inline) {
@@ -65,7 +68,11 @@ export async function signedAttachmentRedirect(
 
   const { data, error } = await supabase.storage
     .from(bucket)
-    .createSignedUrl(path.join("/"), 60); // 60s is plenty for a redirect.
+    // 60s is plenty for a redirect. Files a browser would run as a page
+    // (uploaded before those types were refused) are sent as downloads.
+    .createSignedUrl(path.join("/"), 60, {
+      download: /\.(x?html?|shtml|svg|m?js)$/i.test(path[path.length - 1]),
+    });
   if (error || !data?.signedUrl) {
     return NextResponse.json({ error: error?.message || "Not found" }, { status: 404 });
   }

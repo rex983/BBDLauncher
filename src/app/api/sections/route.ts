@@ -16,7 +16,7 @@ const reorderSchema = z.object({
 });
 
 export async function GET() {
-  const session = await requireSession();
+  const session = await requireSession(canManageContent);
   if (session instanceof NextResponse) return session;
 
   const supabase = createAdminClient();

@@ -1,4 +1,4 @@
-import { isTargetInScope, requireTimeDataAccess } from "@/lib/auth/scope-check";
+import { isTargetInScope, outrankedResponse, requireTimeDataAccess, targetOutranksViewer } from "@/lib/auth/scope-check";
 import {
   notifyIncidentSubmitted,
   type IncidentSubmittedPayload,
@@ -68,7 +68,7 @@ export async function POST(
   const [{ data: emp }, { data: reporterProfile }] = await Promise.all([
     supabase
       .from("profiles")
-      .select("department, office, is_active, full_name, email")
+      .select("department, office, is_active, full_name, email, role")
       .eq("id", row.employee_profile_id)
       .single<{
         department: string | null;
@@ -76,6 +76,7 @@ export async function POST(
         is_active: boolean;
         full_name: string | null;
         email: string | null;
+        role: string | null;
       }>(),
     supabase
       .from("profiles")
@@ -90,6 +91,7 @@ export async function POST(
     if (!isTargetInScope(scope, emp)) {
       return NextResponse.json({ error: "Out of scope" }, { status: 403 });
     }
+    if (await targetOutranksViewer(session, row.employee_profile_id, emp.role)) return outrankedResponse();
   }
 
   // Sanity check: manager can only sign a report they filed (or admin

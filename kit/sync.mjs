@@ -17,6 +17,7 @@ const APPS = [
   "bbd-bst-insights",
   "bbd-handbook",
   "bbd-helpdesk",
+  "bbd-intel",
   "bbd-manufacturer-hub",
   "bbd-mbox-archive",
   "bbd-order-forms",

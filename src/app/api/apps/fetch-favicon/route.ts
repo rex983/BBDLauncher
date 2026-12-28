@@ -248,6 +248,8 @@ export async function POST(req: NextRequest) {
     // fall through to /favicon.ico
   }
 
+  // The best few only: a page can list any number of icons, and each is a fetch.
+  candidates = rankCandidates(candidates).slice(0, 5);
   candidates.push({
     href: new URL("/favicon.ico", target).toString(),
     size: 0,

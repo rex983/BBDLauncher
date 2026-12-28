@@ -87,9 +87,10 @@ export async function generateQuote(
   let lastError: GeminiQuoteError | null = null;
   for (const model of GEMINI_MODELS) {
     try {
-      res = await fetch(`${GEMINI_BASE}/${model}:generateContent?key=${apiKey}`, {
+      // The key goes in a header, not the address, so it stays out of URL logs.
+      res = await fetch(`${GEMINI_BASE}/${model}:generateContent`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: {
@@ -143,7 +144,7 @@ export async function generateQuote(
   if (!quote || !author) {
     throw new GeminiQuoteError("Gemini response missing quote or author");
   }
-  if (quote.length > 400) {
+  if (quote.length > 400 || author.length > 120) {
     throw new GeminiQuoteError("Generated quote exceeds length limit");
   }
 

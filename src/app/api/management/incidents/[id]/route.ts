@@ -2,6 +2,8 @@ import {
   isOwnRecord,
   isTargetInScope,
   ownRecordResponse,
+  outrankedResponse,
+  targetOutranksViewer,
   requireTimeDataAccess,
 } from "@/lib/auth/scope-check";
 import {
@@ -62,7 +64,7 @@ export async function GET(
   }
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("id, email, name:full_name, office, department, is_active")
+    .select("id, email, name:full_name, office, department, is_active, role")
     .in("id", Array.from(actorIds));
   const profileMap = new Map((profiles || []).map((p) => [p.id, p]));
 
@@ -72,6 +74,7 @@ export async function GET(
     if (!isTargetInScope(scope, emp)) {
       return NextResponse.json({ error: "Out of scope" }, { status: 403 });
     }
+    if (await targetOutranksViewer(session, row.employee_profile_id, emp.role)) return outrankedResponse();
   }
 
   return NextResponse.json({
@@ -168,13 +171,14 @@ export async function PATCH(
   if (!viewerIsAdmin) {
     const { data: emp } = await supabase
       .from("profiles")
-      .select("department, office, is_active")
+      .select("department, office, is_active, role")
       .eq("id", existing.employee_profile_id)
       .single();
     if (!emp) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!isTargetInScope(scope, emp)) {
       return NextResponse.json({ error: "Out of scope" }, { status: 403 });
     }
+    if (await targetOutranksViewer(session, existing.employee_profile_id, emp.role)) return outrankedResponse();
   }
 
   if (existing.status === "cancelled") {
@@ -370,13 +374,14 @@ export async function DELETE(
   if (!viewerIsAdmin) {
     const { data: emp } = await supabase
       .from("profiles")
-      .select("department, office, is_active")
+      .select("department, office, is_active, role")
       .eq("id", existing.employee_profile_id)
       .single();
     if (!emp) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!isTargetInScope(scope, emp)) {
       return NextResponse.json({ error: "Out of scope" }, { status: 403 });
     }
+    if (await targetOutranksViewer(session, existing.employee_profile_id, emp.role)) return outrankedResponse();
   }
 
   if (existing.status === "completed" && !viewerIsAdmin) {

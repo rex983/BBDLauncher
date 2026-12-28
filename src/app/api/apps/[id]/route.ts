@@ -33,27 +33,16 @@ const appUpdateSchema = z.object({
   sso_config: ssoConfigSchema.nullable().optional(),
 });
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const session = await requireSession();
-  if (session instanceof NextResponse) return session;
-
-  const { id } = await params;
-  const supabase = createAdminClient();
-
-  const { data: app } = await supabase
+// True for an app with launcher sign-on (SAML or JWT), and when the read
+// fails: unknown is treated as the protected case.
+async function isSsoApp(id: string): Promise<boolean> {
+  const { data, error } = await createAdminClient()
     .from("launcher_apps")
-    .select("*")
+    .select("sso_type")
     .eq("id", id)
-    .single();
-
-  if (!app) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  return NextResponse.json(app);
+    .maybeSingle();
+  if (error) return true;
+  return data?.sso_type === "saml" || data?.sso_type === "jwt";
 }
 
 export async function PUT(
@@ -85,6 +74,14 @@ export async function PUT(
   const viewerIsAdmin = isAdmin(session.user.permRole);
   if (!viewerIsAdmin) delete appData.sso_type;
   const supabase = createAdminClient();
+  // An app people sign in to through the launcher is the admins' to switch
+  // off or point elsewhere; managers keep its name, icon, section and access.
+  if (!viewerIsAdmin && (appData.status !== undefined || appData.url !== undefined)) {
+    if (await isSsoApp(id)) {
+      delete appData.status;
+      delete appData.url;
+    }
+  }
 
   const { data: app, error } = await supabase
     .from("launcher_apps")
@@ -118,11 +115,16 @@ export async function PUT(
   // Update SSO config
   if (sso_config !== undefined && viewerIsAdmin) {
     await supabase.from("launcher_sso_configs").delete().eq("app_id", id);
-    if (sso_config && (appData.sso_type === "saml" || appData.sso_type === "jwt")) {
-      await supabase.from("launcher_sso_configs").insert({
+    // The stored type, so a request that leaves sso_type out keeps the config.
+    if (sso_config && (app.sso_type === "saml" || app.sso_type === "jwt")) {
+      const { error: ssoError } = await supabase.from("launcher_sso_configs").insert({
         app_id: id,
         ...sso_config,
       });
+      if (ssoError) {
+        bustLauncherCache("apps");
+        return NextResponse.json({ error: `Saved, but the sign-on settings were not: ${ssoError.message}` }, { status: 500 });
+      }
     }
   }
 
@@ -139,6 +141,15 @@ export async function DELETE(
 
   const { id } = await params;
   const supabase = createAdminClient();
+
+  // Deleting an app takes its sign-on settings with it, which only admins
+  // can put back.
+  if (!isAdmin(session.user.permRole) && (await isSsoApp(id))) {
+    return NextResponse.json(
+      { error: "Only admins can delete an app that signs in through the launcher." },
+      { status: 403 },
+    );
+  }
 
   const { error } = await supabase.from("launcher_apps").delete().eq("id", id);
 

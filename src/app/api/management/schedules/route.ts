@@ -8,7 +8,7 @@ const upsertSchema = z.object({
   weekday: z.number().int().min(0).max(6),
   start_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   end_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
-  timezone: z.string().optional(),
+  timezone: z.string().max(64).optional(),
 });
 
 const deleteSchema = z.object({

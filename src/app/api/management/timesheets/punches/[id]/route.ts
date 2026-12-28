@@ -2,6 +2,8 @@ import {
   isOwnRecord,
   isTargetInScope,
   ownRecordResponse,
+  outrankedResponse,
+  targetOutranksViewer,
   requireTimeDataAccess,
   type ScopedProfile,
 } from "@/lib/auth/scope-check";
@@ -13,7 +15,7 @@ import { PUNCH_EVENT_TYPES } from "@/lib/timesheets/state";
 const patchSchema = z.object({
   event_type: z.enum(PUNCH_EVENT_TYPES).optional(),
   occurred_at: z.string().datetime().optional(),
-  note: z.string().nullable().optional(),
+  note: z.string().max(500).nullable().optional(),
 });
 
 // Fetches the target punch with its owner's scope columns embedded (one
@@ -25,9 +27,9 @@ async function loadPunchWithScope(id: string) {
 
   const { data: punch } = await gate.supabase
     .from("time_punches")
-    .select("id, profile_id, profile:profiles!profile_id(department, office, is_active)")
+    .select("id, profile_id, profile:profiles!profile_id(department, office, is_active, role)")
     .eq("id", id)
-    .maybeSingle<{ id: string; profile_id: string; profile: ScopedProfile | null }>();
+    .maybeSingle<{ id: string; profile_id: string; profile: (ScopedProfile & { role: string | null }) | null }>();
   if (!punch) {
     return { fail: NextResponse.json({ error: "Punch not found" }, { status: 404 }) };
   }
@@ -37,6 +39,9 @@ async function loadPunchWithScope(id: string) {
 
   if (!gate.viewerIsAdmin && (!punch.profile || !isTargetInScope(gate.scope, punch.profile))) {
     return { fail: NextResponse.json({ error: "Out of scope" }, { status: 403 }) };
+  }
+  if (await targetOutranksViewer(gate.session, punch.profile_id, punch.profile?.role)) {
+    return { fail: outrankedResponse() };
   }
 
   return { ok: true as const, session: gate.session, supabase: gate.supabase };

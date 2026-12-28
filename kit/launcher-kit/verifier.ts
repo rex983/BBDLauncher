@@ -2,7 +2,8 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { adminClient, APP_AUDIENCE } from "./config";
 import { LAUNCHER_JWKS_URL } from "./urls";
 
-// Verifies the launcher's sign-in token (ES256, 60s, single use). See
+// Verifies the launcher's sign-in token (ES256, single use; issued for 60s,
+// refused here once it is 120s old, with 10s of clock tolerance). See
 // BBDLauncher src/lib/sso/jwt-issuer.ts for the issuing side.
 
 const JWKS = createRemoteJWKSet(new URL(LAUNCHER_JWKS_URL));
@@ -34,8 +35,14 @@ export async function verifyLauncherToken(token: string): Promise<LauncherClaims
     audience: APP_AUDIENCE,
     maxTokenAge: "120s",
     clockTolerance: "10s",
+    requiredClaims: ["exp", "iat", "jti"],
   });
 
+  // Sign-in tokens carry no purpose; anything that does (cache-clear) is
+  // some other kind of launcher token and never signs anyone in.
+  if (payload.purpose !== undefined) {
+    throw new Error("Not a sign-in token");
+  }
   if (typeof payload.email !== "string" || !payload.email) {
     throw new Error("Launcher token has no email");
   }
@@ -90,6 +97,7 @@ export async function verifyLauncherCacheClear(token: string): Promise<void> {
     audience: APP_AUDIENCE,
     maxTokenAge: "120s",
     clockTolerance: "10s",
+    requiredClaims: ["exp", "iat"],
   });
   if (payload.purpose !== "cache-clear") throw new Error("Not a cache-clear token");
 }

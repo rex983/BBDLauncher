@@ -116,7 +116,8 @@ export async function AuditLogView({
     query = query.lt("at", startOfEasternDay(next.toISOString().slice(0, 10)).toISOString());
   }
   if (sp.q) {
-    const q = sp.q.replace(/[%,()*]/g, " ").trim();
+    // Out: everything PostgREST's filter syntax or LIKE gives a meaning to.
+    const q = sp.q.replace(/[%,()*\\"]/g, " ").trim();
     if (q) query = query.or(`row_label.ilike.*${q}*,actor_name.ilike.*${q}*,actor_email.ilike.*${q}*`);
   }
   if (sp.before && /^\d+$/.test(sp.before)) query = query.lt("id", Number(sp.before));

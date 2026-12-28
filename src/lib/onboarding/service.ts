@@ -155,8 +155,11 @@ export async function getDetail(session: Session, id: string): Promise<Onboardin
 // "Delete now": the request, its documents and every bell about it.
 export async function purgeRequest(id: string): Promise<void> {
   const supabase = createAdminClient();
-  const docs = await listDocuments(id);
-  if (docs.length) {
+  // listDocuments returns 100 at a time; keep going until none are left, so
+  // no ID or I-9 outlives its request.
+  for (let round = 0; round < 50; round++) {
+    const docs = await listDocuments(id);
+    if (!docs.length) break;
     const { error } = await supabase.storage.from(ONBOARDING_BUCKET).remove(docs.map((d) => `${id}/${d.name}`));
     if (error) throw new Error(`documents: ${error.message}`);
   }

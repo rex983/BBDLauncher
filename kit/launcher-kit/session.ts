@@ -66,7 +66,7 @@ export async function readLauncherProfile(
   by: { id: string } | { email: string },
 ): Promise<LauncherProfile | null | undefined> {
   let q = adminClient().from("profiles").select(PROFILE_COLUMNS);
-  q = "id" in by ? q.eq("id", by.id) : q.ilike("email", by.email.replace(/([\\%_])/g, "\\$1"));
+  q = "id" in by ? q.eq("id", by.id) : q.ilike("email", by.email.replace(/([\\%_*])/g, "\\$1"));
   const { data, error } = await q.limit(1).maybeSingle();
   if (error) {
     console.warn(`[launcher-kit] profile read failed (${error.code})`);

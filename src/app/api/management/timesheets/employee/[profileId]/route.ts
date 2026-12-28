@@ -43,7 +43,7 @@ export async function GET(
 const punchSchema = z.object({
   event_type: z.enum(PUNCH_EVENT_TYPES),
   occurred_at: z.string().datetime(),
-  note: z.string().optional(),
+  note: z.string().max(500).optional(),
 });
 
 export async function POST(

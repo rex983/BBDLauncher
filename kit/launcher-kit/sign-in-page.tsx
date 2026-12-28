@@ -34,8 +34,10 @@ export function LauncherSignInPage({
   const next = safeNext(one(searchParams.callbackUrl));
   if (!error && !one(searchParams.signedOut)) redirect(launcherSignInUrl(APP_AUDIENCE, next));
 
+  // Own keys only: ?error=constructor must not pull a function off the object.
+  const own = error && messages && Object.prototype.hasOwnProperty.call(messages, error) ? messages[error] : null;
   const message = error
-    ? signInErrorMessage(error) ?? messages?.[error] ?? "Sign-in didn't work. Try again."
+    ? signInErrorMessage(error) ?? (typeof own === "string" ? own : null) ?? "Sign-in didn't work. Try again."
     : null;
   const refused = !!error && REFUSED.includes(error as SignInError);
 

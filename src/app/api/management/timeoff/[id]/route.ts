@@ -2,6 +2,8 @@ import {
   isOwnRecord,
   isTargetInScope,
   ownRecordResponse,
+  outrankedResponse,
+  targetOutranksViewer,
   requireTimeDataAccess,
   type ScopedProfile,
 } from "@/lib/auth/scope-check";
@@ -13,7 +15,7 @@ import { z } from "zod";
 // Decide payload — approve or deny a pending request.
 const decideSchema = z.object({
   status: z.enum(["approved", "denied"]),
-  decided_note: z.string().optional(),
+  decided_note: z.string().max(2000).optional(),
 });
 
 // Edit payload — a manager updates the request's fields in-place. Any
@@ -43,14 +45,14 @@ async function loadRowWithScope(id: string) {
 
   const { data: reqRow } = await gate.supabase
     .from("time_off_requests")
-    .select("profile_id, status, type, decided_by, profile:profiles!profile_id(department, office, is_active)")
+    .select("profile_id, status, type, decided_by, profile:profiles!profile_id(department, office, is_active, role)")
     .eq("id", id)
     .single<{
       profile_id: string;
       status: string;
       decided_by: string | null;
       type: keyof typeof TIME_OFF_SUBCATEGORIES;
-      profile: ScopedProfile | null;
+      profile: (ScopedProfile & { role: string | null }) | null;
     }>();
   if (!reqRow) {
     return { fail: NextResponse.json({ error: "Not found" }, { status: 404 }) };
@@ -66,6 +68,9 @@ async function loadRowWithScope(id: string) {
   }
   if (!gate.viewerIsAdmin && !isTargetInScope(gate.scope, reqRow.profile)) {
     return { fail: NextResponse.json({ error: "Out of scope" }, { status: 403 }) };
+  }
+  if (await targetOutranksViewer(gate.session, reqRow.profile_id, reqRow.profile.role)) {
+    return { fail: outrankedResponse() };
   }
 
   return { row: reqRow, gate };
@@ -114,9 +119,12 @@ export async function PATCH(
         decided_note: parsed.data.decided_note ?? null,
       })
       .eq("id", id)
+      // Still pending: it may have been cancelled or decided since the read.
+      .eq("status", "pending")
       .select()
-      .single();
+      .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!data) return NextResponse.json({ error: "Already decided" }, { status: 409 });
     return NextResponse.json(data);
   }
 

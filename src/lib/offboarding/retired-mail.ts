@@ -114,6 +114,9 @@ export async function activeTaggedProfiles(ids: string[]) {
 // or domain. The exact address wins over the domain.
 async function senderRule(from: string): Promise<MailVerdict | null> {
   const address = senderAddress(from);
+  // A plain address only. The From header is the sender's to write, and a
+  // crafted one (quotes, commas) could otherwise match someone else's rule.
+  if (!/^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(address)) return null;
   const domain = address.includes("@") ? address.slice(address.indexOf("@")) : null;
   const { data } = await createAdminClient()
     .from("retired_mail_senders")

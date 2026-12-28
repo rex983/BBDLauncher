@@ -25,7 +25,9 @@ const linkSchema = z.object({
 
 export async function GET() {
   try {
-    const session = await requireSession();
+    // The admin list (every link, whoever it is limited to). The dashboard
+    // reads its own filtered list on the server.
+    const session = await requireSession(canManageContent);
     if (session instanceof NextResponse) return session;
 
     const supabase = createAdminClient();
@@ -38,8 +40,6 @@ export async function GET() {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    // Who's on each link is for the admin list only.
-    if (!canManageContent(session.user.permRole)) return NextResponse.json(links || []);
     const usersByLinkId = await userIdsByTarget("link_id", (links || []).map((l) => l.id));
     return NextResponse.json(
       (links || []).map((l) => ({ ...l, user_ids: usersByLinkId.get(l.id) || [] })),
