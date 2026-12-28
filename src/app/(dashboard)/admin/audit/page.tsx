@@ -87,7 +87,8 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
   if (sp.row) query = query.eq("row_id", sp.row);
   if (sp.action) query = query.eq("action", sp.action);
   if (sp.source) query = query.eq("source", sp.source);
-  if (sp.who) query = query.or(`actor_id.eq.${sp.who},as_user_id.eq.${sp.who}`);
+  // Ids only: this goes into a filter string.
+  if (sp.who && /^[\w-]+$/.test(sp.who)) query = query.or(`actor_id.eq.${sp.who},as_user_id.eq.${sp.who}`);
   if (sp.from) query = query.gte("at", startOfDayInZone(new Date(`${sp.from}T12:00:00Z`)).toISOString());
   if (sp.to) {
     const next = new Date(`${sp.to}T12:00:00Z`);
@@ -95,7 +96,8 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
     query = query.lt("at", startOfDayInZone(next).toISOString());
   }
   if (sp.q) {
-    const q = sp.q.replace(/[%,()*]/g, " ").trim();
+    // Out: everything PostgREST's filter syntax or LIKE gives a meaning to.
+    const q = sp.q.replace(/[%,()*\\"]/g, " ").trim();
     if (q) query = query.or(`row_label.ilike.*${q}*,row_id.eq.${q},actor_email.ilike.*${q}*`);
   }
   if (sp.before && /^\d+$/.test(sp.before)) query = query.lt("id", Number(sp.before));

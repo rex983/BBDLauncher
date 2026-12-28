@@ -22,10 +22,17 @@ const BLOCKED_MIME = new Set([
   "application/x-bat",
   "application/x-executable",
   "application/x-mach-binary",
+  // Pages and scripts: a browser opening the download link would run them.
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "text/javascript",
+  "application/javascript",
 ]);
 const BLOCKED_EXT = new Set([
   "exe", "dll", "msi", "bat", "cmd", "sh", "ps1", "vbs", "scr", "jar",
   "com", "cpl", "app", "deb", "rpm",
+  "html", "htm", "xhtml", "shtml", "svg", "js", "mjs",
 ]);
 
 // Multipart check + `file` field presence. Returns the parsed form so the

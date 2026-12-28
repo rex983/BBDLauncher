@@ -117,6 +117,10 @@ export async function PUT(
         const viewer = { role: session.user.permRole, office: session.user.office };
         const targetError = managerTargetError(viewer, { ...before, role: permRoleOf(before.role) });
         if (targetError) return deny(targetError);
+        // Deactivating is offboarding's call; undoing it is an admin's.
+        if (before.is_active === false && parsed.data.is_active === true) {
+          return deny("Only admins can reactivate a deactivated account.");
+        }
         const assignError = managerAssignError(viewer, {
           role: parsed.data.role === undefined ? undefined : permRoleOf(parsed.data.role),
           office: parsed.data.office,

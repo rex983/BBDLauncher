@@ -131,7 +131,9 @@ export async function POST(
     })
     .eq("id", id)
     .eq("status", "awaiting_employee_sig")
-    .select()
+    // Only what the signer may see: a bare select() also returned the
+    // manager's private notes and the manager's IP and browser.
+    .select("id, status, employee_signed_at, employee_signature_text, employee_signature_hash")
     .single();
   if (error || !updated) {
     return NextResponse.json(
@@ -150,7 +152,7 @@ export async function POST(
 
   // Auto-dismiss the "awaiting your signature" bell — the workflow is
   // closed so hanging on to the ping just clutters the dropdown.
-  dismissNotificationsByReference("incident_report", row.id).catch(
+  dismissNotificationsByReference("incident_report", row.id, session.user.profileId).catch(
     () => undefined,
   );
 

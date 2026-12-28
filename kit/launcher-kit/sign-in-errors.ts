@@ -26,7 +26,8 @@ export const SIGN_IN_ERROR_MESSAGES: Record<SignInError, string> = {
 
 /** Message for an ?error= code, or null for codes this kit doesn't own. */
 export function signInErrorMessage(code: string | null | undefined): string | null {
-  return code && code in SIGN_IN_ERROR_MESSAGES
+  // Own keys only: "constructor" or "__proto__" in the address must not match.
+  return code && Object.prototype.hasOwnProperty.call(SIGN_IN_ERROR_MESSAGES, code)
     ? SIGN_IN_ERROR_MESSAGES[code as SignInError]
     : null;
 }

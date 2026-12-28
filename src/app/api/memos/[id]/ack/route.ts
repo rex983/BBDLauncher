@@ -125,7 +125,7 @@ export async function POST(
     details: { mode: memo.acknowledgement_mode },
   }).catch(() => undefined);
 
-  dismissNotificationsByReference("office_memo", id).catch(() => undefined);
+  dismissNotificationsByReference("office_memo", id, session.user.profileId).catch(() => undefined);
 
   return NextResponse.json({ ok: true });
 }

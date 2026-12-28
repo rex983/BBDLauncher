@@ -7,6 +7,8 @@ import {
   timeDataScope,
   type TimeDataScope,
 } from "@/lib/auth/permissions";
+import { resolvePermRole } from "@/lib/auth/perm-role";
+import { roleRank } from "@/lib/auth/user-admin";
 import { NextResponse } from "next/server";
 import type { Session } from "next-auth";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -82,6 +84,31 @@ export function isOwnRecord(
   return !viewerIsAdmin && !!profileId && profileId === session.user.profileId;
 }
 
+// Scope is department + office only, which also holds the manager's own
+// boss. A manager never acts on someone who ranks above them (a junior
+// manager on a senior manager, any manager on an admin): no write-ups,
+// time-off decisions, punch or schedule edits, and no reading their
+// write-ups or attached documents. Ranks are the ones /admin/users uses
+// (user-admin.ts), on the permission role so custom roles count as what
+// they act as. Admins and a person's own records are not this rule's business.
+export async function targetOutranksViewer(
+  session: Session,
+  targetProfileId: string | null | undefined,
+  targetRole: string | null | undefined,
+): Promise<boolean> {
+  if (isAdmin(session.user.permRole)) return false;
+  if (targetProfileId && targetProfileId === session.user.profileId) return false;
+  const targetPerm = await resolvePermRole(targetRole);
+  return roleRank(targetPerm) > roleRank(session.user.permRole);
+}
+
+export function outrankedResponse(): NextResponse {
+  return NextResponse.json(
+    { error: "You can't manage someone above your own role. Ask an admin." },
+    { status: 403 },
+  );
+}
+
 export function ownRecordResponse(): NextResponse {
   return NextResponse.json(
     { error: "You can't manage your own records. Ask another manager or an admin." },
@@ -144,10 +171,13 @@ export async function requireTimeDataAccess(
   if (targetProfileId && (base.scope.department || base.scope.office)) {
     const { data } = await base.supabase
       .from("profiles")
-      .select("department, office, is_active")
+      .select("department, office, is_active, role")
       .eq("id", targetProfileId)
-      .single<ScopedProfile>();
+      .single<ScopedProfile & { role: string | null }>();
     if (!data || !isTargetInScope(base.scope, data)) return outOfScope();
+    if (need === "edit" && (await targetOutranksViewer(base.session, targetProfileId, data.role))) {
+      return { ok: false, response: outrankedResponse() };
+    }
   }
 
   return base;
@@ -175,6 +205,16 @@ export async function requireTimeDataAccessWithProfile<T extends ScopedProfile>(
     .single<T>();
   if (!target) return toFail({ ok: false, status: 404, message: "Not found" });
   if (!base.viewerIsAdmin && !isTargetInScope(base.scope, target)) return outOfScope();
+  if (need === "edit" && !base.viewerIsAdmin) {
+    const { data: rank } = await base.supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", targetProfileId)
+      .single<{ role: string | null }>();
+    if (!rank || (await targetOutranksViewer(base.session, targetProfileId, rank.role))) {
+      return { ok: false, response: outrankedResponse() };
+    }
+  }
 
   return { ...base, target };
 }

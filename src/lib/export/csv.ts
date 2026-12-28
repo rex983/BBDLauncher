@@ -8,16 +8,20 @@ export interface ExportColumn<T> {
   get: (row: T) => string | number | boolean | null | undefined | Date;
 }
 
+// Text that Excel or Sheets would run as a formula (it starts with = + - @,
+// a tab or a return) gets a leading apostrophe, which makes it plain text.
+// Quoting alone doesn't: "=1+1" in quotes is still a formula. Numbers are
+// left alone so negative values stay numbers.
 function serializeCell(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (value instanceof Date) return value.toISOString();
-  return String(value);
+  const text = String(value);
+  return typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
 }
 
-// Excel-safe CSV escape: quote when the value contains comma, quote, newline,
-// or a leading = (formula injection protection).
+// CSV escape: quote when the value contains comma, quote or newline.
 function escapeCsvCell(value: string): string {
-  const needsQuoting = /[",\r\n]|^=/.test(value);
+  const needsQuoting = /[",\r\n]/.test(value);
   if (!needsQuoting) return value;
   return `"${value.replace(/"/g, '""')}"`;
 }

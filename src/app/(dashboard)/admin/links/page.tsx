@@ -1,3 +1,6 @@
+import { auth } from "@/auth";
+import { canManageContent } from "@/lib/auth/permissions";
+import { redirect } from "next/navigation";
 import { getCachedLinks, getCachedUserAccess } from "@/lib/launcher/cache";
 import type { ImportantLink } from "@/types/link";
 import { LinksShell } from "./LinksShell";
@@ -7,6 +10,10 @@ import { getOffices } from "@/lib/org/lists";
 // /api/links returns to content managers (the admin layout gates this page
 // to them), people included. The shell refetches the API after mutations.
 export default async function AdminLinksPage() {
+  // Checked here as well as in the layout: a layout isn't re-run on every
+  // navigation, so it can't be the only gate on what this page loads.
+  const session = await auth();
+  if (!session?.user || !canManageContent(session.user.permRole)) redirect("/dashboard");
   const [links, userAccess, offices] = await Promise.all([
     getCachedLinks(),
     getCachedUserAccess(),

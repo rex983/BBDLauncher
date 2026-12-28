@@ -5,7 +5,7 @@ import {
   isAdmin,
   timeDataScope,
 } from "@/lib/auth/permissions";
-import { isTargetInScope, type ScopedProfile } from "@/lib/auth/scope-check";
+import { isTargetInScope, outrankedResponse, targetOutranksViewer, type ScopedProfile } from "@/lib/auth/scope-check";
 import {
   blockedTypeError,
   fileMime,
@@ -35,7 +35,11 @@ export async function POST(req: NextRequest) {
   if (upload instanceof NextResponse) return upload;
   const { form, file } = upload;
   const employeeProfileId = form.get("employeeProfileId");
-  if (typeof employeeProfileId !== "string" || !employeeProfileId) {
+  // A profile id and nothing else: it becomes the first part of the storage path.
+  if (
+    typeof employeeProfileId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(employeeProfileId)
+  ) {
     return NextResponse.json({ error: "Missing employeeProfileId" }, { status: 400 });
   }
   const sizeErr = fileSizeError(file);
@@ -57,13 +61,14 @@ export async function POST(req: NextRequest) {
     }
     const { data: target } = await createAdminClient()
       .from("profiles")
-      .select("department, office, is_active")
+      .select("department, office, is_active, role")
       .eq("id", employeeProfileId)
-      .single<ScopedProfile>();
+      .single<ScopedProfile & { role: string | null }>();
     if (!target) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!isTargetInScope(scope, target)) {
       return NextResponse.json({ error: "Out of scope" }, { status: 403 });
     }
+    if (await targetOutranksViewer(session, employeeProfileId, target.role)) return outrankedResponse();
   }
 
   return storeAttachment({

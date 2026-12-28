@@ -75,6 +75,26 @@ function isCrossOrigin(req: NextRequest): boolean {
   }
 }
 
+// "View as" in the launcher is the ?viewAsUser= on the page's address (the
+// preview keeps it there on every page), and the screen shows that person's
+// buttons. Nothing may be saved from such a page: the save would be made by,
+// and as, the admin who is looking. The browser sends the page's full
+// address as Referer on same-origin requests (Referrer-Policy:
+// strict-origin-when-cross-origin), so that is where it is read.
+// Signing out and the viewer's own bell still work.
+const viewAsWriteAllow = ["/api/auth", "/api/notifications"];
+
+function sentFromViewAs(req: NextRequest): boolean {
+  const referer = req.headers.get("referer");
+  if (!referer) return false;
+  try {
+    const from = new URL(referer);
+    return from.origin === new URL(req.url).origin && !!from.searchParams.get("viewAsUser");
+  } catch {
+    return false;
+  }
+}
+
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -87,6 +107,18 @@ export async function middleware(req: NextRequest) {
   ) {
     return NextResponse.json(
       { error: "Cross-origin request rejected" },
+      { status: 403 }
+    );
+  }
+
+  if (
+    stateChangingMethods.has(req.method) &&
+    !csrfExemptPrefixes.some((p) => pathname.startsWith(p)) &&
+    !viewAsWriteAllow.some((p) => pathname.startsWith(p)) &&
+    sentFromViewAs(req)
+  ) {
+    return NextResponse.json(
+      { error: "Read-only while viewing as someone. Exit View as to make changes." },
       { status: 403 }
     );
   }
@@ -148,5 +180,9 @@ export async function middleware(req: NextRequest) {
 export const config = {
   matcher: [
     "/((?!_next/static|_next/image|favicon.ico|.*\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Every API path, even one ending in an image extension (a file name in
+    // an attachment URL, a record named "x.png"): the rule above would let
+    // those skip the sign-in and cross-origin checks.
+    "/api/:path*",
   ],
 };

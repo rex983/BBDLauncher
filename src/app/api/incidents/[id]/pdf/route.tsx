@@ -11,7 +11,7 @@ import {
   type IncidentPdfData,
 } from "@/lib/incidents/pdf";
 import { formatIncidentNumber } from "@/lib/incidents/types";
-import { isTargetInScope, type ScopedProfile } from "@/lib/auth/scope-check";
+import { isTargetInScope, targetOutranksViewer, type ScopedProfile } from "@/lib/auth/scope-check";
 import { canViewAs } from "@/lib/launcher/view-as";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -81,13 +81,16 @@ export async function GET(
       }
       const { data: target } = await supabase
         .from("profiles")
-        .select("department, office, is_active")
+        .select("department, office, is_active, role")
         .eq("id", report.employee_profile_id)
-        .single<ScopedProfile>();
+        .single<ScopedProfile & { role: string | null }>();
       if (!target) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
       }
       if (!isTargetInScope(scope, target)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      if (await targetOutranksViewer(session, report.employee_profile_id, target.role)) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
     }

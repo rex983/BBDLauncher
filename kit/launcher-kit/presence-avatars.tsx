@@ -37,13 +37,22 @@ function tabId(): string {
 
 const ID_LIKE = /^([0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{16,}|\d+)$/i;
 
+/** A colleague's path is their input: a stray "%" must not throw in render. */
+function decodeSegment(seg: string): string {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+}
+
 /** "/c/pricing-apps" -> "Pricing apps"; ids are skipped; "/" -> "Home". */
 function pageName(path: string | null): string | null {
   if (!path) return null;
   const words = path
     .split("/")
     .filter((seg) => seg && !ID_LIKE.test(seg))
-    .map((seg) => decodeURIComponent(seg).replace(/[-_]+/g, " "));
+    .map((seg) => decodeSegment(seg).replace(/[-_]+/g, " "));
   const last = words[words.length - 1];
   if (!last) return "Home";
   return last.charAt(0).toUpperCase() + last.slice(1);

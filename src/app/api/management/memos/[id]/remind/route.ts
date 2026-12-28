@@ -7,6 +7,7 @@ import { createNotifications } from "@/lib/notifications/service";
 import { formatMemoNumber } from "@/lib/memos/types";
 import { extractActorHeaders } from "@/lib/http";
 import { dmMemoPeople, memoLink, memoSlackTitle } from "@/lib/memos/slack-dm";
+import { rateLimit } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 
 // POST /api/management/memos/[id]/remind — send a fresh bell to every
@@ -55,6 +56,15 @@ export async function POST(
     return NextResponse.json(
       { error: "This memo is informational, so there is nothing to acknowledge." },
       { status: 400 },
+    );
+  }
+
+  // Each reminder is a bell and a Slack DM to everyone still waiting.
+  const rl = rateLimit(`memo-remind:${id}:${session.user.profileId}`, 1, 5 * 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "A reminder for this memo was just sent. Try again in a few minutes." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
     );
   }
 

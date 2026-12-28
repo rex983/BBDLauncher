@@ -15,7 +15,12 @@ export async function GET(
 
   // Files live at {caseId}/{name}; refuse anything that tries to reach
   // another case's folder.
-  if (path.length !== 1 || path[0].includes("..")) {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ||
+    path.length !== 1 ||
+    path[0].includes("..") ||
+    !/^[A-Za-z0-9._-]+$/.test(path[0])
+  ) {
     return NextResponse.json({ error: "Invalid path" }, { status: 400 });
   }
   const objectPath = `${id}/${path[0]}`;

@@ -33,11 +33,12 @@ export async function checklistItemFor(task: TaskRef): Promise<string | null> {
   }
   const { data } = await supabase
     .from("offboarding_checklist_items")
-    .select("id")
+    .select("id, title")
     .ilike("title", task.title.replace(/[%_]/g, "\\$&"))
-    .limit(1)
-    .maybeSingle();
-  return data?.id ?? null;
+    .limit(50);
+  // PostgREST also reads * as a wildcard, so confirm the match here.
+  const wanted = task.title.trim().toLowerCase();
+  return data?.find((r) => (r.title as string).trim().toLowerCase() === wanted)?.id ?? null;
 }
 
 /** Section id for a section name, or null if the checklist has no such section. */

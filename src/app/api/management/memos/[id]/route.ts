@@ -111,8 +111,15 @@ export async function GET(
     )
     .map((e) => ({
       ...e,
+      actor_ip: admin || isAuthor ? e.actor_ip : null,
       actor_name: e.actor_profile_id ? nameMap.get(e.actor_profile_id) || null : null,
     }));
+
+  // The author's IP and browser at signing are for admins and the author.
+  if (!admin && !isAuthor) {
+    delete memo.author_signature_ip;
+    delete memo.author_signature_ua;
+  }
 
   return NextResponse.json({
     ...memo,

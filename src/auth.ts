@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { createHash, timingSafeEqual } from "crypto";
 import { unstable_cache } from "next/cache";
 import { SESSION_PROFILE_TAG } from "@/lib/auth/session-profile";
 import NextAuth from "next-auth";
@@ -45,13 +46,21 @@ async function withPermRole(token: JWT): Promise<JWT> {
   return token;
 }
 
+// null = the read failed (the session is kept as it is and rechecked on the
+// next request); { deleted: true } = the read worked and the row is gone.
 async function readSessionProfile(profileId: string) {
-  const { data } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("profiles")
     .select("role, office, department, is_it, can_offboard, is_active, session_version, signed_out_at")
     .eq("id", profileId)
-    .single();
-  return data;
+    .maybeSingle();
+  if (error) return null;
+  return data ? { ...data, deleted: false as const } : { deleted: true as const };
+}
+
+// Constant-time string compare (hashing first makes the lengths equal).
+function safeEqual(a: string, b: string): boolean {
+  return timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 }
 
 const readSessionProfileCached = unstable_cache(readSessionProfile, ["session-profile-v1"], {
@@ -146,7 +155,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (
           email === OWNER_EMAIL &&
           process.env.ADMIN_PASSWORD &&
-          password === process.env.ADMIN_PASSWORD
+          safeEqual(password, process.env.ADMIN_PASSWORD)
         ) {
           return {
             id: "admin-001",
@@ -306,7 +315,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         !profileId.startsWith("dev-")
       ) {
         const current = await loadSessionProfile(profileId);
-        if (current) {
+        // Profile deleted (Admin → Users → delete): end the session. Before,
+        // a deleted person kept their last role until the cookie expired.
+        if (current?.deleted && email !== OWNER_EMAIL) return null;
+        if (current && !current.deleted) {
           // Deactivated: eject the session immediately. Returning null makes
           // the middleware bounce them to /login on the next request.
           if (current.is_active === false) return null;

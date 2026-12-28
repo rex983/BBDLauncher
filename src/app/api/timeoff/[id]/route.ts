@@ -25,11 +25,18 @@ export async function DELETE(
     return NextResponse.json({ error: "Only pending requests can be cancelled" }, { status: 409 });
   }
 
-  const { error } = await supabase
+  const { data: cancelled, error } = await supabase
     .from("time_off_requests")
     .update({ status: "cancelled" })
-    .eq("id", id);
+    .eq("id", id)
+    // Still theirs and still pending: a manager may have decided it meanwhile.
+    .eq("profile_id", session.user.profileId)
+    .eq("status", "pending")
+    .select("id");
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!cancelled?.length) {
+    return NextResponse.json({ error: "Only pending requests can be cancelled" }, { status: 409 });
+  }
   return NextResponse.json({ ok: true });
 }

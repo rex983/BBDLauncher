@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { adminClient, APP_AUDIENCE } from "./config";
+import { safeNext } from "./urls";
 
 // "Currently viewing", the server half of presence-avatars.tsx. Each app's
 // src/app/api/launcher-presence/route.ts is just:
@@ -50,7 +51,7 @@ export async function POST(req: Request): Promise<Response> {
         samePage: r.same_page,
         idle: r.idle,
         // Only in-app paths, so a click can never leave the app.
-        path: typeof r.path === "string" && r.path.startsWith("/") && !r.path.startsWith("//") ? r.path : null,
+        path: typeof r.path === "string" ? safeNext(r.path) : null,
       })),
     });
   } catch (e) {

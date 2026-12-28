@@ -70,13 +70,16 @@ export async function createNotifications(
   }
 }
 
-// Soft-dismiss every non-dismissed notification pointing at a specific row.
+// Soft-dismiss this person's non-dismissed notifications pointing at a
+// specific row (theirs only: one recipient acknowledging a memo must not
+// clear the bell for everyone else it went to).
 // Used when a workflow closes itself — e.g. the employee signs the incident
 // report, so the "awaiting your signature" ping is stale and should clear
 // automatically instead of hanging around unread.
 export async function dismissNotificationsByReference(
   referenceType: string,
   referenceId: string,
+  userId: string,
 ): Promise<void> {
   const supabase = createAdminClient();
   const { error } = await supabase
@@ -84,6 +87,7 @@ export async function dismissNotificationsByReference(
     .update({ dismissed_at: new Date().toISOString() })
     .eq("reference_type", referenceType)
     .eq("reference_id", referenceId)
+    .eq("user_id", userId)
     .is("dismissed_at", null);
   if (error) {
     console.error("[notifications] dismiss-by-reference failed:", error.message);
