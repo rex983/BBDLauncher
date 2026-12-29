@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { MoreHorizontal, Pencil, Plus, Search, Trash2, UserCheck, UserRound, UserX, X } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Search, Trash2, TrendingUp, UserCheck, UserRound, UserX, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,10 +54,13 @@ export function UsersShell({
   roles,
   offices,
   departments,
+  showTurnover,
 }: {
   roles: LauncherRole[];
   offices: OrgItem[];
   departments: OrgItem[];
+  /** May open /admin/users/turnover (admins + the offboarding team). */
+  showTurnover: boolean;
 }) {
   const { data: session, status: sessionStatus } = useSession();
   const currentProfileId = session?.user?.profileId;
@@ -182,10 +185,20 @@ export function UsersShell({
             Click anyone to see their profile. Add people, change roles, and turn accounts off.
           </p>
         </div>
-        <Button onClick={openNew}>
-          <Plus className="h-4 w-4" />
-          Add User
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {showTurnover && (
+            <Button asChild variant="outline">
+              <Link href="/admin/users/turnover">
+                <TrendingUp className="h-4 w-4" />
+                Hiring &amp; turnover
+              </Link>
+            </Button>
+          )}
+          <Button onClick={openNew}>
+            <Plus className="h-4 w-4" />
+            Add User
+          </Button>
+        </div>
       </div>
 
       <UserFormDialog
