@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { canManageContent } from "@/lib/auth/permissions";
+import { canManageContent, canRunOffboarding } from "@/lib/auth/permissions";
 import { redirect } from "next/navigation";
 import { getCachedRoles } from "@/lib/launcher/cache";
 import { getOrgLists } from "@/lib/org/lists";
@@ -18,6 +18,7 @@ export default async function AdminUsersPage() {
       roles={roles.map((r) => ({ name: r.name, display_name: r.display_name }))}
       offices={offices}
       departments={departments}
+      showTurnover={canRunOffboarding(session.user.permRole, session.user.can_offboard)}
     />
   );
 }
