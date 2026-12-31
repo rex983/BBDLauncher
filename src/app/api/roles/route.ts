@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { validationError } from "@/app/api/_lib/validation";
 import { z } from "zod";
 
-// Admin-only, every method (real role === "admin"). Pages that only need the
+// Admin-only, every method (real role: admin or owner). Pages that only need the
 // role list (Admin -> Users, the app access grid) get it from their server
 // render instead.
 

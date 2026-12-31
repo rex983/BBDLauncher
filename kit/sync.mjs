@@ -21,6 +21,7 @@ const APPS = [
   "bbd-manufacturer-hub",
   "bbd-mbox-archive",
   "bbd-order-forms",
+  "bbd-pay",
   "bbd-pm",
   "bbd-rep-insights",
   "manufacturer-questions",

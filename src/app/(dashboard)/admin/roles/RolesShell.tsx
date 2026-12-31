@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2 } from "lucide-react";
-import { BUILTIN_ROLES, MANAGER_TIER_ROLES, isActsAsTarget } from "@/lib/auth/permissions";
+import { BUILTIN_ROLES, MANAGER_TIER_ROLES, isActsAsTarget, isAdmin, isOwner } from "@/lib/auth/permissions";
 import {
   Select,
   SelectContent,
@@ -284,7 +284,7 @@ export function RolesShell({ initial, counts }: { initial: LauncherRole[]; count
                 )}
               </div>
 
-              {editing?.name !== "admin" && (
+              {!isAdmin(editing?.name) && (
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <input
@@ -363,11 +363,11 @@ export function RolesShell({ initial, counts }: { initial: LauncherRole[]; count
         </TableHeader>
         <TableBody>
           {roles.map((role) => {
-            const isReserved = role.name === "admin";
+            const isReserved = isAdmin(role.name);
             const userCount = counts.users[role.name] || 0;
             const canDelete = !isReserved && userCount === 0;
             const deleteTitle = isReserved
-              ? "The admin role can't be deleted"
+              ? `The ${role.display_name} role can't be deleted`
               : userCount > 0
                 ? `${userCount} user(s) still have this role`
                 : "Delete role";
@@ -395,7 +395,7 @@ export function RolesShell({ initial, counts }: { initial: LauncherRole[]; count
                   )}
                 </TableCell>
                 <TableCell>{userCount}</TableCell>
-                <TableCell>{counts.apps[role.name] || 0}</TableCell>
+                <TableCell>{isOwner(role.name) ? "All" : counts.apps[role.name] || 0}</TableCell>
                 <TableCell>
                   <div className="flex gap-1">
                     <Button

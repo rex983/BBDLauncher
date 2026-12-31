@@ -48,11 +48,13 @@ export async function checkLauncherAccess(profileId: string): Promise<LauncherAc
  * launcher_roles.acts_as ("Permissions like") or the role itself. Falls back
  * to the raw role if the function is missing or fails. A role the launcher
  * doesn't have resolves to "" (least privilege). Never "admin" unless the
- * role really is admin.
+ * role really is admin or owner (launcher migration 073).
  */
 export async function resolvePermissionRole(role: string | null | undefined): Promise<string> {
   const raw = (role ?? "").trim();
   if (!raw) return "";
+  // Owners have every admin permission, even if the launcher can't answer.
+  if (raw === "owner") return "admin";
   let perm = raw;
   try {
     const { data, error } = await adminClient().rpc("launcher_permission_role", { p_role: raw });

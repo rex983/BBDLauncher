@@ -3,6 +3,7 @@
 // authors) into a single embedded-select query. Big win on hot paths:
 // /management/memos (manager dashboard) and /api/memos (employee list).
 
+import { isAdmin } from "@/lib/auth/permissions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   MemoAcknowledgementMode,
@@ -79,7 +80,7 @@ export async function listMemosForManagement(
 ): Promise<ManagementMemoSummary[]> {
   const { supabase, viewer } = params;
   const statuses = params.statuses ?? ["draft", "published", "archived"];
-  const admin = viewer.role === "admin";
+  const admin = isAdmin(viewer.role);
 
   // One embedded-select query returns memos + author names + recipient
   // rows for stats in a single round-trip. Old code did 3 sequential

@@ -19,7 +19,7 @@ import { slackEscape } from "@/lib/slack/escape";
 import { classifyMail, INTERNAL_REASON, senderAddress, type MailVerdict } from "./mail-filter";
 import { slackName } from "./notify";
 import { RETIRED_MAILBOX, shortMailbox } from "./mailboxes";
-import { MANAGER_TIER_ROLES } from "@/lib/auth/permissions";
+import { MANAGER_TIER_ROLES, isAdmin } from "@/lib/auth/permissions";
 import type { UserRole } from "@/types/auth";
 
 export const LAUNCHER_URL = process.env.LAUNCHER_URL || "https://bbd-launcher.vercel.app";
@@ -226,7 +226,7 @@ async function sentByManager(from: string): Promise<boolean> {
     .eq("is_active", true)
     .maybeSingle();
   const role = data?.role as UserRole | undefined;
-  return role === "admin" || (!!role && MANAGER_TIER_ROLES.has(role));
+  return isAdmin(role) || (!!role && MANAGER_TIER_ROLES.has(role));
 }
 
 export async function handleRetiredMail(mail: RetiredMail): Promise<{

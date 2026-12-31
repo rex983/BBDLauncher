@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import type { Session } from "next-auth";
 import { auth } from "@/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { canRunOffboarding, isAdmin } from "@/lib/auth/permissions";
+import { canRunOffboarding, isAdmin, isOwner } from "@/lib/auth/permissions";
 import { allowedAppIds, personalGrants } from "@/lib/launcher/access";
 import { getOfficeNames } from "@/lib/org/lists";
 import { getCachedApps, getCachedRoleAppAccess, getCachedUserAccess } from "@/lib/launcher/cache";
@@ -154,7 +154,7 @@ async function appsForPerson(person: PersonForApps) {
   ]);
   const appIds = allowedAppIds(accessRows, person.role, person.office, officeNames, isAdmin(person.role));
   const namedAppIds = personalGrants(userAccessRows, person.id).apps;
-  return apps.filter((a) => appIds.has(a.id) || namedAppIds.has(a.id));
+  return apps.filter((a) => isOwner(person.role) || appIds.has(a.id) || namedAppIds.has(a.id));
 }
 
 /** A case task as the checklist would create it, in checklist order. */

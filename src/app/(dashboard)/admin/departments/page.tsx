@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/auth/permissions";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { loadOrgAdmin } from "@/lib/org/admin";
@@ -8,7 +9,7 @@ import { OrgListShell } from "@/components/features/admin/org-list-shell";
 // so this page gates itself (the middleware does too).
 export default async function AdminDepartmentsPage() {
   const session = await auth();
-  if (session?.user?.role !== "admin") redirect("/dashboard");
+  if (!isAdmin(session?.user?.role)) redirect("/dashboard");
 
   const { items, missing, people } = await loadOrgAdmin("departments");
   return (

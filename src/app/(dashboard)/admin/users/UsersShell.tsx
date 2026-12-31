@@ -1,5 +1,6 @@
 "use client";
 
+import { isAdmin } from "@/lib/auth/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -169,7 +170,7 @@ export function UsersShell({
     setRole(ALL);
   };
 
-  const assignableRoles = viewerIsAdmin ? roles : roles.filter((r) => r.name !== "admin");
+  const assignableRoles = viewerIsAdmin ? roles : roles.filter((r) => !isAdmin(r.name));
   const roleLabel = (name: string) => roles.find((r) => r.name === name)?.display_name ?? name;
   const officeChips = [
     ...offices.map((o) => ({ value: o.name, label: o.display_name })),
@@ -332,7 +333,7 @@ export function UsersShell({
               const isSelf = user.id === currentProfileId;
               const inactive = user.is_active === false;
               // Older API responses have no can_manage: fall back to the admin lock.
-              const canManage = user.can_manage ?? (viewerIsAdmin || user.role !== "admin");
+              const canManage = user.can_manage ?? (viewerIsAdmin || !isAdmin(user.role));
               const noManageWhy = "You can only manage people below your role, in your own office";
               const canEdit = canManage || isSelf;
               const canRole = canManage && !(isSelf && !viewerIsAdmin);

@@ -10,6 +10,7 @@ import {
   MANAGER_TIER_ROLES,
   canManageContent,
   isAdmin as isAdminRole,
+  isOwner,
   isAppsOnlyRole,
   permRoleFor,
 } from "@/lib/auth/permissions";
@@ -55,7 +56,7 @@ const getCachedPreviewProfiles = unstable_cache(
 async function loadPreviewUsers(
   viewer: { profileId: string; role: string; permRole: string },
 ): Promise<PreviewUser[]> {
-  const admin = viewer.role === "admin";
+  const admin = isAdminRole(viewer.role);
   const manager = !admin && MANAGER_TIER_ROLES.has(viewer.permRole);
   if (!admin && !manager) return [];
   const [roles, data, targets] = await Promise.all([
@@ -134,9 +135,9 @@ export default async function DashboardPage({
     const effectiveRole = target?.role ?? session.user.role;
     if (target) appsOnly = target.apps_only;
     const effectiveOffice = target ? target.office : session.user.office;
-    const bypassOffice = effectiveRole === "admin";
+    const bypassOffice = isAdminRole(effectiveRole);
 
-    // Office × role grid (migration 034). Admins skip the office part.
+    // Office × role grid (migration 034). Admins skip the office part; owners skip the grid.
     const roleAppIds = allowedAppIds(accessRows, effectiveRole, effectiveOffice, officeNames, bypassOffice);
     // Apps and links granted to this person by name (migration 040).
     const mine = personalGrants(userAccessRows, target?.id ?? session.user.profileId);
@@ -154,7 +155,7 @@ export default async function DashboardPage({
       (effectiveOffice ? offices.includes(effectiveOffice) : false);
 
     apps = allApps.filter(
-      (a) => mine.apps.has(a.id) || (roleAppIds.has(a.id) && appOfficesMatch(a.offices)),
+      (a) => isOwner(effectiveRole) || mine.apps.has(a.id) || (roleAppIds.has(a.id) && appOfficesMatch(a.offices)),
     );
     sections = sectionsData;
     links = appsOnly
