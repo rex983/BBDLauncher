@@ -1,5 +1,6 @@
 "use client";
 
+import { isAdmin } from "@/lib/auth/permissions";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -116,7 +117,7 @@ export function UserFormDialog({
 
   const assignableRoles = viewerIsAdmin
     ? roles
-    : roles.filter((r) => r.name !== "admin");
+    : roles.filter((r) => !isAdmin(r.name));
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -223,7 +224,7 @@ export function UserFormDialog({
             <Select
               value={form.role}
               onValueChange={(v) => setForm({ ...form, role: v as UserRole })}
-              disabled={!viewerIsAdmin && editing?.role === "admin"}
+              disabled={!viewerIsAdmin && isAdmin(editing?.role)}
             >
               <SelectTrigger>
                 <SelectValue />

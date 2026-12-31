@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import type { Session } from "next-auth";
 import { auth } from "@/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { canUseOnboarding, isAdmin } from "@/lib/auth/permissions";
+import { ADMIN_ROLES, canUseOnboarding, isAdmin } from "@/lib/auth/permissions";
 import { createNotifications } from "@/lib/notifications/service";
 import { slackApi, slackUserId } from "@/lib/slack/bot";
 import { slackName } from "@/lib/offboarding/notify";
@@ -379,7 +379,7 @@ export async function notifyOpened(r: OnboardingRequest, openerId: string): Prom
   const people = await taggedPeople();
   let bellIds = people.map((p) => p.id);
   if (!bellIds.length) {
-    const { data } = await createAdminClient().from("profiles").select("id, is_active").eq("role", "admin");
+    const { data } = await createAdminClient().from("profiles").select("id, is_active").in("role", [...ADMIN_ROLES]);
     bellIds = (data || []).filter((p) => p.is_active !== false).map((p) => p.id);
   }
   await Promise.all([

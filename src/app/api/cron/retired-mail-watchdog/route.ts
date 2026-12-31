@@ -1,3 +1,4 @@
+import { ADMIN_ROLES } from "@/lib/auth/permissions";
 import { NextResponse } from "next/server";
 import { cronRoute } from "@/lib/cron";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -21,7 +22,7 @@ async function handle() {
   const [health, { data: week }, { data: admins }] = await Promise.all([
     loadRetiredMailHealth(now.getTime()),
     supabase.from("retired_mail_log").select("mailbox, junk, slack_posted").gte("received_at", weekAgo),
-    supabase.from("profiles").select("email, name:full_name").eq("is_active", true).eq("role", "admin"),
+    supabase.from("profiles").select("email, name:full_name").eq("is_active", true).in("role", [...ADMIN_ROLES]),
   ]);
 
   const page = `<${LAUNCHER_URL}/admin/email-monitor|Launcher › Admin › Email monitor>`;

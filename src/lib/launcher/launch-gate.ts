@@ -1,4 +1,5 @@
 import type { Session } from "next-auth";
+import { isAdmin as isAdminRole, isOwner } from "@/lib/auth/permissions";
 import { rowsAllow } from "@/lib/launcher/access";
 import {
   getCachedApps,
@@ -39,7 +40,7 @@ export async function checkAppLaunch(
   appId: string,
   opts: { skipClock?: boolean } = {},
 ): Promise<{ ok: true; app: LaunchApp } | { ok: false; reason: LaunchDenied }> {
-  const isAdmin = subject.role === "admin";
+  const isAdmin = isAdminRole(subject.role);
 
   const [clockedIn, apps, roleAccess, userAccess, officeNames] = await Promise.all([
     // Clock gate: admins bypass so they can debug apps outside work hours.
@@ -73,7 +74,8 @@ export async function checkAppLaunch(
   // Office × role grid (migration 034): the user's role must be allowed from
   // their office. Admins still need an admin row but aren't limited by office.
   // People added to the app by name (migration 040) skip both office gates.
-  if (!personal && !rowsAllow(accessRows, subject.role, subject.office, officeNames, isAdmin)) {
+  // Owners open every app.
+  if (!personal && !isOwner(subject.role) && !rowsAllow(accessRows, subject.role, subject.office, officeNames, isAdmin)) {
     return { ok: false, reason: "forbidden" };
   }
 

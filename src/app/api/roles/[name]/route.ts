@@ -1,12 +1,12 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth/require-session";
-import { BUILTIN_ROLES, isActsAsTarget } from "@/lib/auth/permissions";
+import { BUILTIN_ROLES, isAdmin, isActsAsTarget } from "@/lib/auth/permissions";
 import { bustLauncherCache } from "@/lib/launcher/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { validationError } from "@/app/api/_lib/validation";
 import { z } from "zod";
 
-// Admin-only (real role === "admin"). The name is immutable.
+// Admin-only (real role: admin or owner). The name is immutable.
 
 const updateSchema = z.object({
   display_name: z.string().trim().min(1).max(60).optional(),
@@ -54,8 +54,8 @@ export async function PUT(
   }
 
   if (parsed.data.apps_only !== undefined) {
-    if (name === "admin" && parsed.data.apps_only) {
-      return NextResponse.json({ error: "The admin role can't be apps only." }, { status: 400 });
+    if (isAdmin(name) && parsed.data.apps_only) {
+      return NextResponse.json({ error: `The ${name} role can't be apps only.` }, { status: 400 });
     }
     updates.apps_only = parsed.data.apps_only;
   }
@@ -97,9 +97,9 @@ export async function DELETE(
 
   const { name } = await params;
 
-  if (name === "admin") {
+  if (isAdmin(name)) {
     return NextResponse.json(
-      { error: "The 'admin' role cannot be deleted." },
+      { error: `The '${name}' role cannot be deleted.` },
       { status: 400 }
     );
   }

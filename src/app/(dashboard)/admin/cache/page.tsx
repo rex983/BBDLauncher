@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/auth/permissions";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { listCacheTargets, type CacheTarget } from "@/lib/cache-clear";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 // so this page gates itself (the API route does too).
 export default async function AdminCachePage() {
   const session = await auth();
-  if (session?.user?.role !== "admin") redirect("/dashboard");
+  if (!isAdmin(session?.user?.role)) redirect("/dashboard");
 
   let targets: CacheTarget[] = [];
   let error: string | null = null;

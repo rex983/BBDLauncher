@@ -4,7 +4,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCachedRoles } from "@/lib/launcher/cache";
-import { isAppsOnlyRole, permRoleFor } from "@/lib/auth/permissions";
+import { isAdmin, isAppsOnlyRole, permRoleFor } from "@/lib/auth/permissions";
 import type { UserRole } from "@/types/auth";
 
 type RoleRow = { name: string; acts_as?: string | null; apps_only?: boolean | null };
@@ -20,7 +20,8 @@ async function loadRoles(): Promise<RoleRow[]> {
 }
 
 export async function resolvePermRole(role: UserRole | null | undefined): Promise<UserRole> {
-  if (!role || role === "admin") return role ?? "";
+  if (!role) return "";
+  if (isAdmin(role)) return "admin";
   try {
     return permRoleFor(role, await loadRoles());
   } catch {
@@ -42,7 +43,7 @@ export async function permRoleResolver(): Promise<(role: UserRole | null | undef
 
 /** Whether this role is "apps only" (migration 062). False when roles can't be read. */
 export async function resolveAppsOnly(role: UserRole | null | undefined): Promise<boolean> {
-  if (!role || role === "admin") return false;
+  if (!role || isAdmin(role)) return false;
   try {
     return isAppsOnlyRole(role, await loadRoles());
   } catch {

@@ -1,5 +1,6 @@
 "use client";
 
+import { isAdmin, isOwner } from "@/lib/auth/permissions";
 import { accessOfficeLabel, accessOffices, type AccessCell, type AccessOffice } from "@/lib/launcher/access";
 import { NO_OFFICE, type OrgItem } from "@/lib/org/constants";
 import type { LauncherRole } from "@/types/app";
@@ -9,7 +10,7 @@ const key = (office: string, role: string) => `${office}|${role}`;
 /**
  * Who can open an app, as an office × role grid. Tick = people with that role
  * in that office can open it. Admins aren't limited by office, so they get one
- * checkbox instead of a column. Click an office or role heading to flip a row
+ * checkbox instead of a column. Owners open every app and have no control here. Click an office or role heading to flip a row
  * or column.
  */
 export function AppAccessGrid({
@@ -28,7 +29,8 @@ export function AppAccessGrid({
   const label = (o: AccessOffice) => accessOfficeLabel(o, offices);
   const on = new Set(cells.map((c) => key(c.office, c.role)));
   const adminRole = roles.find((r) => r.name === "admin");
-  const gridRoles = roles.filter((r) => r.name !== "admin");
+  const gridRoles = roles.filter((r) => !isAdmin(r.name));
+  const ownerRole = roles.find((r) => isOwner(r.name));
   const adminOn = !!adminRole && ACCESS_OFFICES.some((o) => on.has(key(o, "admin")));
 
   const emit = (set: Set<string>) =>
@@ -65,7 +67,7 @@ export function AppAccessGrid({
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <button
           type="button"
-          onClick={() => emit(new Set([...ACCESS_OFFICES.flatMap((o) => roles.map((r) => key(o, r.name)))]))}
+          onClick={() => emit(new Set([...ACCESS_OFFICES.flatMap((o) => roles.filter((r) => !isOwner(r.name)).map((r) => key(o, r.name)))]))}
           className="rounded-md border px-2 py-0.5 hover:bg-accent"
         >
           Everyone
@@ -131,6 +133,7 @@ export function AppAccessGrid({
           {adminRole.display_name}s can open it <span className="text-xs text-muted-foreground">(from any office)</span>
         </label>
       ) : null}
+      {ownerRole ? <p className="text-xs text-muted-foreground">{ownerRole.display_name}s can always open every app.</p> : null}
 
       <p className="rounded-md bg-muted/50 px-2 py-1.5 text-xs leading-snug">
         <span className="font-semibold">Who can open it: </span>

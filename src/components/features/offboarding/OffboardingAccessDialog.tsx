@@ -1,5 +1,6 @@
 "use client";
 
+import { isAdmin } from "@/lib/auth/permissions";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -37,8 +38,8 @@ export function OffboardingAccessDialog({
   const [busy, setBusy] = useState<string | null>(null);
   const label = (p: AccessPerson) => p.name || p.email;
 
-  const admins = people.filter((p) => p.role === "admin" && p.is_active);
-  const team = people.filter((p) => p.role !== "admin" && p.can_offboard);
+  const admins = people.filter((p) => isAdmin(p.role) && p.is_active);
+  const team = people.filter((p) => !isAdmin(p.role) && p.can_offboard);
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
@@ -46,7 +47,7 @@ export function OffboardingAccessDialog({
       .filter(
         (p) =>
           p.is_active &&
-          p.role !== "admin" &&
+          !isAdmin(p.role) &&
           !p.can_offboard &&
           ((p.name || "").toLowerCase().includes(q) || p.email.toLowerCase().includes(q)),
       )

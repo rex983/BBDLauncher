@@ -1,5 +1,6 @@
 "use client";
 
+import { isAdmin } from "@/lib/auth/permissions";
 import {
   createContext,
   useCallback,
@@ -47,7 +48,7 @@ const RolePreviewContext = createContext<RolePreview | null>(null);
 export function RolePreviewProvider({ children }: { children: React.ReactNode }) {
   const [viewAsUser, setViewAsUser] = useState<PreviewUser | null>(null);
   const { data: session } = useSession();
-  const fullPreview = session?.user?.role === "admin";
+  const fullPreview = isAdmin(session?.user?.role);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

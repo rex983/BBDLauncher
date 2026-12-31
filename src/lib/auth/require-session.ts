@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/auth/permissions";
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 import type { Session } from "next-auth";
@@ -24,7 +25,7 @@ export async function requireSession(
   return session;
 }
 
-// Admin-only route gate on the REAL role (role === "admin"). Used where only
+// Admin-only route gate on the REAL role (admin or owner). Used where only
 // admins may act — never manager tiers, never a custom role's acts_as —
 // e.g. creating roles, offices and departments.
 export async function requireAdmin(): Promise<Session | NextResponse> {
@@ -32,7 +33,7 @@ export async function requireAdmin(): Promise<Session | NextResponse> {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (session.user.role !== "admin") {
+  if (!isAdmin(session.user.role)) {
     return NextResponse.json({ error: "Admins only" }, { status: 403 });
   }
   return session;

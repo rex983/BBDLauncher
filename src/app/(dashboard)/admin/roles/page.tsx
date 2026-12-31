@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/auth/permissions";
 import { auth } from "@/auth";
 import { getCachedRoleAppAccess, getCachedRoles } from "@/lib/launcher/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -9,7 +10,7 @@ import { RolesShell, type RoleCounts } from "./RolesShell";
 // the cached role × app grid.
 export default async function AdminRolesPage() {
   const session = await auth();
-  if (session?.user?.role !== "admin") redirect("/dashboard");
+  if (!isAdmin(session?.user?.role)) redirect("/dashboard");
 
   const [roles, accessRows, { data: profiles }] = await Promise.all([
     getCachedRoles(),

@@ -23,8 +23,20 @@ export const MANAGER_MANAGEMENT_PATHS = [
   "/management/teams",
 ];
 
+/** The company's owners (migration 073): everything an admin may do, and every app without a grid row. */
+export const OWNER_ROLE = "owner";
+
+/** The roles with admin permissions, for `profiles.role` queries. */
+export const ADMIN_ROLES: readonly UserRole[] = ["admin", OWNER_ROLE];
+
+/** Admin or owner. Safe on both the real role and the permission role. */
 export function isAdmin(role: UserRole | undefined | null): boolean {
-  return role === "admin";
+  return !!role && ADMIN_ROLES.includes(role);
+}
+
+/** Owners open every app, whatever the access grid says. Takes the REAL role. */
+export function isOwner(role: UserRole | undefined | null): boolean {
+  return role === OWNER_ROLE;
 }
 
 // Roles the app code gives a meaning to (mirrors launcher_builtin_roles() in
@@ -32,6 +44,7 @@ export function isAdmin(role: UserRole | undefined | null): boolean {
 // launcher_roles.acts_as; built-ins can't have acts_as themselves.
 export const BUILTIN_ROLES: ReadonlySet<UserRole> = new Set([
   "admin",
+  OWNER_ROLE,
   "senior_manager",
   "junior_manager",
   "team_lead",
@@ -42,35 +55,35 @@ export const BUILTIN_ROLES: ReadonlySet<UserRole> = new Set([
   "revisions_dept",
 ]);
 
-/** Roles a custom role may act as: every built-in except admin. */
+/** Roles a custom role may act as: every built-in except admin and owner. */
 export function isActsAsTarget(role: string): boolean {
-  return BUILTIN_ROLES.has(role) && role !== "admin";
+  return BUILTIN_ROLES.has(role) && !isAdmin(role);
 }
 
 /**
  * The role permission checks use: acts_as ?? role. Mirrors
- * launcher_permission_role() but never yields "admin" for a non-admin role,
- * whatever the table says. Unknown roles stay as they are (least privilege).
+ * launcher_permission_role(): owner → "admin". Never yields "admin" for any
+ * other role, whatever the table says. Unknown roles stay as they are (least privilege).
  */
 export function permRoleFor(
   role: UserRole | null | undefined,
   roles: ReadonlyArray<{ name: string; acts_as?: string | null }>,
 ): UserRole {
   if (!role) return "";
-  if (role === "admin") return role;
+  if (isAdmin(role)) return "admin";
   const target = roles.find((r) => r.name === role)?.acts_as;
-  return target && target !== "admin" ? target : role;
+  return target && !isAdmin(target) ? target : role;
 }
 
 /**
  * "Apps only" roles (migration 062, e.g. trainee) see nothing in the launcher
- * but the time clock and the apps granted to them. Admin never is.
+ * but the time clock and the apps granted to them. Admin and owner never are.
  */
 export function isAppsOnlyRole(
   role: UserRole | null | undefined,
   roles: ReadonlyArray<{ name: string; apps_only?: boolean | null }>,
 ): boolean {
-  if (!role || role === "admin") return false;
+  if (!role || isAdmin(role)) return false;
   return !!roles.find((r) => r.name === role)?.apps_only;
 }
 
@@ -89,14 +102,14 @@ function isManagerTier(role: UserRole | undefined | null): boolean {
 // True when the user can write to the launcher's managed content
 // (apps, sections, links, users, manufacturers).
 export function canManageContent(role: UserRole | undefined | null): boolean {
-  return role === "admin" || isManagerTier(role);
+  return isAdmin(role) || isManagerTier(role);
 }
 
 export function canAccessAdminPath(
   role: UserRole | undefined | null,
   pathname: string,
 ): boolean {
-  if (role === "admin") return true;
+  if (isAdmin(role)) return true;
   if (isManagerTier(role)) {
     return MANAGER_ADMIN_PATHS.some((p) => pathname.startsWith(p));
   }
@@ -107,7 +120,7 @@ export function canAccessManagementPath(
   role: UserRole | undefined | null,
   pathname: string,
 ): boolean {
-  if (role === "admin") return true;
+  if (isAdmin(role)) return true;
   if (isManagerTier(role)) {
     return MANAGER_MANAGEMENT_PATHS.some((p) => pathname.startsWith(p));
   }
@@ -141,7 +154,7 @@ export function timeDataScope(
   department: Department | null,
   office: Office | null,
 ): TimeDataScope {
-  if (role === "admin") return { allowed: true, department: null, office: null };
+  if (isAdmin(role)) return { allowed: true, department: null, office: null };
   if (isManagerTier(role)) {
     if (department && office) return { allowed: true, department, office };
     return { allowed: false };
@@ -160,7 +173,7 @@ export function analyticsScope(
   role: UserRole | undefined | null,
   office: Office | null,
 ): AnalyticsScope {
-  if (role === "admin") return { allowed: true, office: null };
+  if (isAdmin(role)) return { allowed: true, office: null };
   if (isManagerTier(role)) {
     if (office === "BST") return { allowed: true, office: null };
     if (office) return { allowed: true, office };
@@ -196,7 +209,7 @@ export function teamScope(
   role: UserRole | undefined | null,
   office: Office | null,
 ): TeamScope {
-  if (role === "admin") return { allowed: true, office: null };
+  if (isAdmin(role)) return { allowed: true, office: null };
   if (isManagerTier(role) && office) return { allowed: true, office };
   return { allowed: false };
 }
