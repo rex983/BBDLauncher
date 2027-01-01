@@ -74,6 +74,13 @@ function sessionGone(res: Response): boolean {
   return res.status === 401 || (res.redirected && new URL(res.url).pathname === "/login");
 }
 
+// Sent here by /api/launch for being clocked out: the app they were opening.
+// Only ever a launch path, so the address can't send anyone elsewhere.
+function pendingLaunch(): string | null {
+  const then = new URLSearchParams(window.location.search).get("then");
+  return then && /^\/api\/launch\/[0-9a-f-]{36}(\?|$)/i.test(then) ? then : null;
+}
+
 const TimeClockContext = createContext<TimeClockContextValue | null>(null);
 
 export function useTimeClock(): TimeClockContextValue {
@@ -138,16 +145,16 @@ export function ClockGate({
         sendToLogin();
         return;
       }
-      if (res.ok) {
-        const data = await res.json();
-        setState(data.state ?? null);
-        if (data.schedule) setSchedule(data.schedule);
-        if (Array.isArray(data.memos)) setMemos(data.memos);
-      }
+      if (!res.ok) throw new Error(`Clock check failed (${res.status})`);
+      const data = await res.json();
+      setState(data.state ?? null);
+      if (data.schedule) setSchedule(data.schedule);
+      if (Array.isArray(data.memos)) setMemos(data.memos);
     } catch {
-      // Fail-open: if we can't reach the API, don't lock the user out of
-      // the app (they still can't do anything on the server without auth).
-      setState({
+      // No answer from the API: keep what we last knew. With nothing known yet,
+      // fail open rather than lock the user out of the launcher (opening an
+      // app is still checked on the server).
+      setState((known) => known ?? {
         status: "working",
         worked_ms: 0,
         lunch_ms: 0,
@@ -239,6 +246,11 @@ export function ClockGate({
         setLate(null);
         setLateReason("");
         setMemos([]);
+        // After hours, stay for <ShiftEndPrompt>: without an extension they'd be
+        // clocked out again within 5 minutes.
+        const shiftEnd = schedule?.effective_end_iso;
+        const launch = pendingLaunch();
+        if (launch && !(shiftEnd && Date.now() >= Date.parse(shiftEnd))) window.location.assign(launch);
       } else if (res.status === 422 && body.memos_required && Array.isArray(body.memos)) {
         setMemos(body.memos);
       } else if (res.status === 422 && body.late_reason_required) {

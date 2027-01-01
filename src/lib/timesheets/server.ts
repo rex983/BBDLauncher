@@ -28,12 +28,15 @@ export async function getMyStateToday(profileId: string): Promise<{
   const supabase = createAdminClient();
   const startOfDay = startOfDayInZone(new Date());
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("time_punches")
     .select("id, profile_id, event_type, occurred_at, source, note")
     .eq("profile_id", profileId)
     .gte("occurred_at", startOfDay.toISOString())
     .order("occurred_at", { ascending: true });
+
+  // A failed read is not "no punches": that would show someone as clocked out.
+  if (error) throw new Error(`Punch read failed: ${error.message}`);
 
   const punches = (data || []) as TimePunch[];
   return { state: computeState(punches), punches };
@@ -101,18 +104,23 @@ export async function getMyScheduleToday(
 }
 
 // Returns true if the profile is currently clocked in (working / lunch / break).
-// Reads only the single latest punch — no day-fold needed for a boolean.
+// Reads only the single latest punch — no day-fold needed for a boolean. Like
+// getMyStateToday, a punch left open on an earlier ET day doesn't count. The
+// apps apply the same rule to open sessions (kit/launcher-kit/clock.ts).
 export async function isClockedIn(profileId: string): Promise<boolean> {
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("time_punches")
-    .select("event_type")
+    .select("event_type, occurred_at")
     .eq("profile_id", profileId)
     .order("occurred_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!data) return false;
-  return data.event_type !== "clock_out";
+  return (
+    !!data &&
+    data.event_type !== "clock_out" &&
+    localDateInZone(new Date(data.occurred_at)) === localDateInZone(new Date())
+  );
 }
 
 // Is a clock-in right now late? Only the day's first clock-in counts

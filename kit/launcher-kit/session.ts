@@ -1,5 +1,6 @@
 import { adminClient } from "./config";
 import { canViewAs, checkLauncherAccess, resolvePermissionRole } from "./access";
+import { needsClock, readClockedIn } from "./clock";
 import type { LauncherActor } from "./verifier";
 import type { SignInError } from "./sign-in-errors";
 
@@ -83,7 +84,7 @@ export type SignInResult =
  * Everything that decides whether someone may sign in, for every provider
  * (launcher token, Google, password). Fail-closed: anything the launcher
  * can't confirm is refused. Pass `act` from a launcher token to start a
- * read-only "View as" session.
+ * read-only "View as" session; the clock that counts is then the viewer's.
  */
 export async function launcherSignIn(
   who: { id: string } | { email: string },
@@ -94,9 +95,10 @@ export async function launcherSignIn(
   if (!profile) return { ok: false, error: "NoProfile" };
   if (!profile.is_active) return { ok: false, error: "Inactive" };
 
-  const [access, permRole, actor, allowedViewer] = await Promise.all([
+  const [access, permRole, clockedIn, actor, allowedViewer] = await Promise.all([
     checkLauncherAccess(profile.id),
     resolvePermissionRole(profile.role),
+    readClockedIn(act ? act.profile_id : profile.id),
     act ? readLauncherProfile({ id: act.profile_id }) : Promise.resolve(null),
     act ? canViewAs(act.profile_id, profile.id) : Promise.resolve(false),
   ]);
@@ -113,6 +115,10 @@ export async function launcherSignIn(
       actorName: actor!.full_name || act.name || actor!.email,
       startedAt: Date.now(),
     };
+  }
+  if (needsClock((actor ?? profile).role)) {
+    if (clockedIn === undefined) return { ok: false, error: "LauncherUnavailable" };
+    if (!clockedIn) return { ok: false, error: "ClockRequired" };
   }
   return { ok: true, profile, permRole, viewAs };
 }
@@ -137,6 +143,7 @@ export type EndReason =
   | "inactive"
   | "signed_out"
   | "no_access"
+  | "clocked_out"
   | "actor_invalid"
   | "view_as_expired"
   | "unreachable";
@@ -169,7 +176,7 @@ export function recheckDue(checkedAt: number | null | undefined, now = Date.now(
 
 /**
  * The 60s recheck: is the person (and, for View as, the admin behind it)
- * still active, still allowed into this app, and what are their current
+ * still active, still clocked in, still allowed into this app, and what are their current
  * role/office/department/permission role?
  */
 export function recheckLauncherSession(input: RecheckInput): Promise<RecheckResult> {
@@ -222,16 +229,24 @@ export function forgetRecentChecks(): void {
 }
 
 async function runRecheck(input: RecheckInput, now: number): Promise<RecheckResult> {
-
-  const [profile, access, actor, allowedViewer] = await Promise.all([
+  const [profile, access, clockedIn, actor, allowedViewer] = await Promise.all([
     readLauncherProfile({ id: input.profileId }),
     checkLauncherAccess(input.profileId),
+    readClockedIn(input.viewAs?.actorProfileId ?? input.profileId),
     input.viewAs ? readLauncherProfile({ id: input.viewAs.actorProfileId }) : Promise.resolve(null),
     input.viewAs ? canViewAs(input.viewAs.actorProfileId, input.profileId) : Promise.resolve(true),
   ]);
 
+  // Whoever is at the keyboard: the viewer in a View as.
+  const person = input.viewAs ? actor : profile;
+  const clockApplies = !!person && needsClock(person.role);
+
   const transient =
-    profile === undefined || access === "unavailable" || actor === undefined || allowedViewer === undefined;
+    profile === undefined ||
+    access === "unavailable" ||
+    (clockApplies && clockedIn === undefined) ||
+    actor === undefined ||
+    allowedViewer === undefined;
 
   if (profile === null) return { status: "end", reason: "missing" };
   if (profile && !profile.is_active) return { status: "end", reason: "inactive" };
@@ -253,6 +268,7 @@ async function runRecheck(input: RecheckInput, now: number): Promise<RecheckResu
   ) {
     return { status: "end", reason: "actor_invalid" };
   }
+  if (clockApplies && clockedIn === false) return { status: "end", reason: "clocked_out" };
 
   if (transient || !profile) {
     const lastOk = input.accessOkAt ?? input.signedInAt;

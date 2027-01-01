@@ -56,7 +56,7 @@ export function LauncherSignInPage({
           href={refused ? LAUNCHER_DASHBOARD_URL : launcherSignInUrl(APP_AUDIENCE, next, { login: true })}
           className="block w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
         >
-          {refused ? "Back to the launcher" : "Sign in on the launcher"}
+          {refused ? "Back to the launcher" : error === "ClockRequired" ? "Clock in on the launcher" : "Sign in on the launcher"}
         </a>
       </div>
     </div>
