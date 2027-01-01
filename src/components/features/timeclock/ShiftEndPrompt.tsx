@@ -19,6 +19,9 @@ const DISMISSED_KEY = "bbd-shift-prompt-dismissed";
 // level so it appears on every page of the launcher, not just /dashboard.
 // The shadcn Dialog overlay already blurs + dims the entire viewport, so
 // there's no need for extra chrome here.
+// Clocking in after the shift's end shows it straight away: without an
+// extension the auto clock-out closes that punch within 5 minutes, and every
+// app with it.
 export function ShiftEndPrompt() {
   const { state, schedule, setSchedule } = useTimeClock();
   const [promptOpen, setPromptOpen] = useState(false);
@@ -41,13 +44,17 @@ export function ShiftEndPrompt() {
     if (isClockedOut) return;
     const effEnd = schedule?.effective_end_iso;
     if (!effEnd) return;
+    if (Date.now() >= new Date(effEnd).getTime()) {
+      setPromptOpen(true);
+      return;
+    }
     const dismissedFor = sessionStorage.getItem(DISMISSED_KEY);
     if (dismissedFor === effEnd) return;
 
     const showAt = new Date(effEnd).getTime() - PROMPT_LEAD_MS;
     const delay = showAt - Date.now();
     if (delay < 0) {
-      if (Date.now() < new Date(effEnd).getTime()) setPromptOpen(true);
+      setPromptOpen(true);
       return;
     }
     promptTimer.current = setTimeout(() => setPromptOpen(true), delay);
@@ -99,6 +106,7 @@ export function ShiftEndPrompt() {
   };
 
   const effEndLabel = schedule?.effective_end_iso ? fmtTime(schedule.effective_end_iso) : "";
+  const pastEnd = !!schedule?.effective_end_iso && Date.now() >= new Date(schedule.effective_end_iso).getTime();
 
   return (
     <Dialog
@@ -110,14 +118,18 @@ export function ShiftEndPrompt() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            You&rsquo;re about to be clocked out at {effEndLabel}
+            {pastEnd
+              ? `Your shift ended at ${effEndLabel}`
+              : `You’re about to be clocked out at ${effEndLabel}`}
           </DialogTitle>
         </DialogHeader>
         {phase === "ask" && (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
               Do you wish to keep working past that time? If you don&rsquo;t answer,
-              you&rsquo;ll be clocked out automatically at {effEndLabel}.
+              you&rsquo;ll be clocked out automatically{" "}
+              {pastEnd ? "within 5 minutes" : `at ${effEndLabel}`}, and your apps
+              will lock.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={dismissPrompt} disabled={busy}>

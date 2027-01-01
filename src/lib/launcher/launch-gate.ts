@@ -32,19 +32,19 @@ export type LaunchSubject = Pick<Session["user"], "profileId" | "role" | "office
 // from the same tag-busted caches the dashboard renders from; only the clock
 // state is read live.
 //
-// For an admin's "View as", the subject is the previewed person and
-// skipClock is set: the admin is the one launching, so their clock (none —
-// admins bypass it) applies, not the person's.
+// In a "View as" the subject is the previewed person, but the clock that
+// counts is the viewer's: pass them as `launcher`. Managers can View as too,
+// and they have to be clocked in like anyone else.
 export async function checkAppLaunch(
   subject: LaunchSubject,
   appId: string,
-  opts: { skipClock?: boolean } = {},
+  launcher: Pick<LaunchSubject, "profileId" | "role"> = subject,
 ): Promise<{ ok: true; app: LaunchApp } | { ok: false; reason: LaunchDenied }> {
   const isAdmin = isAdminRole(subject.role);
 
   const [clockedIn, apps, roleAccess, userAccess, officeNames] = await Promise.all([
     // Clock gate: admins bypass so they can debug apps outside work hours.
-    isAdmin || opts.skipClock ? true : isClockedIn(subject.profileId),
+    isAdminRole(launcher.role) || isClockedIn(launcher.profileId),
     getCachedApps(),
     getCachedRoleAppAccess(),
     getCachedUserAccess(),

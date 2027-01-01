@@ -19,10 +19,8 @@ export const maxDuration = 60;
 //      timestamp is newer — every outstanding launcher session is
 //      invalidated. On the rep's next request they're bounced to /login.
 //
-// Downstream apps (asc-pricing, psb-pricing, etc.) keep their own JWTs
-// until natural expiry; a rep with a stale app tab can still use that app
-// until their app-side session runs out. Fresh launches require signing
-// back into the launcher, then clocking in.
+// The apps have their own sessions, but recheck signed_out_at and the time
+// clock every 60s (kit/launcher-kit/session.ts), so those end as well.
 
 // Midnight Eastern is 04:00 UTC in summer and 05:00 UTC in winter. vercel.json
 // fires at both; only the run that lands in the midnight hour ET does the work.

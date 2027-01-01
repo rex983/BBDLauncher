@@ -43,7 +43,7 @@ export async function GET(
   // app as that person (JWT apps only; read-only on the app's side). Who may
   // View as whom is launcher_can_view_as (migration 052) — admins anyone,
   // managers the people below them in their office. Access is that person's;
-  // the clock gate is skipped.
+  // the clock gate is the viewer's own.
   const viewAsId = req.nextUrl.searchParams.get("viewAsUser");
   let viewAs: {
     id: string;
@@ -77,7 +77,7 @@ export async function GET(
   const gate = await checkAppLaunch(
     viewAs ? { profileId: viewAs.id, role: viewAs.role, office: viewAs.office as typeof session.user.office } : session.user,
     appId,
-    { skipClock: !!viewAs },
+    session.user,
   );
   if (!gate.ok) {
     switch (gate.reason) {
@@ -86,6 +86,8 @@ export async function GET(
         // rep is off the clock.
         const back = new URL("/dashboard", req.url);
         back.searchParams.set("clock_required", "1");
+        // <ClockGate> carries on to the app once they've clocked in.
+        back.searchParams.set("then", req.nextUrl.pathname + req.nextUrl.search);
         return NextResponse.redirect(back);
       }
       case "forbidden": {

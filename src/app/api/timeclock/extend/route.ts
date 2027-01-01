@@ -16,7 +16,9 @@ const schema = z.object({
 // Employee accepted the T-5 prompt and picked how much longer to work.
 // The extension is stacked onto the effective end (schedule or previous
 // extension), NOT onto "now" — so accepting the prompt at 5:56pm for
-// "another 15 min" pushes end from 6:00 → 6:15, not 6:11.
+// "another 15 min" pushes end from 6:00 → 6:15, not 6:11. Once that end has
+// passed (they clocked back in after hours) it counts from now instead, or 15
+// minutes asked for at 7:00 would already be over.
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -55,11 +57,8 @@ export async function POST(req: NextRequest) {
     ? new Date(extensionRes.data.extension_until)
     : null;
 
-  const base =
-    existingExtension && existingExtension > scheduledEnd
-      ? existingExtension
-      : scheduledEnd;
-  const nextEnd = new Date(base.getTime() + parsed.data.minutes * 60_000);
+  const base = Math.max(scheduledEnd.getTime(), existingExtension?.getTime() ?? 0, now.getTime());
+  const nextEnd = new Date(base + parsed.data.minutes * 60_000);
 
   const { data, error } = await supabase
     .from("time_extensions")
